@@ -46,15 +46,25 @@ first, bat = start["profile"], int(hw.call("batterylimit-get")["value"])
 base = hw.read("/sys/firmware/acpi/platform_profile")
 if base not in be.FIRMWARE_WATTS:  # reads "custom" when the drivers disagree
     base = first if first in be.FIRMWARE_WATTS else "balanced"
-load = [subprocess.Popen(["timeout", "95", "sha256sum", "/dev/zero"]) for _ in range(os.cpu_count())]
+rpm = lambda: [hw.num(hw.hwmon("asus") + f"/fan{n}_input") for n in (1, 2)]
+load = []
 try:
+    # While the chip is still cool: a curve has to slow the fans down again, not only speed them up.
+    run(b._do_custom, 15, 15, 15)
+    run(b._do_curve, be.BUILTIN_CURVES["Full speed"]); t = time.monotonic()
+    while min(rpm()) < 4500 and time.monotonic() - t < 30:  # they ramp up slowly from a stop
+        time.sleep(.5)
+    fast = rpm()
+    run(b._do_curve, [[45, 0]] + be.BUILTIN_CURVES["Quiet"][1:]); time.sleep(5); slow = rpm()
+    check("fans slow down on a cool chip", min(fast) >= 4500 and all(s < f - 300 for s, f in zip(slow, fast)), f"{fast} to {slow} RPM, {hw.num(hw.hwmon('k10temp') + '/temp1_input', 1000):.0f} °C")
+    run(b._set_low_curve, [])
+    load += [subprocess.Popen(["timeout", "95", "sha256sum", "/dev/zero"]) for _ in range(os.cpu_count())]
     run(b._do_custom, 15, 15, 15); time.sleep(3)
     w = watts(); check("15 W limit", b._mode() == "custom" and 12 < w < 18, f"{w:.1f} W")
     prof = next(p for p in glob.glob("/sys/class/platform-profile/*/profile") if os.access(p, os.W_OK))
     open(prof, "w").write("quiet"); time.sleep(5)
     w = watts(); check("15 W survives a firmware reset", 12 < w < 18, f"{w:.1f} W")
     run(b._do_curve, be.BUILTIN_CURVES["Full speed"]); time.sleep(8)
-    rpm = lambda: [hw.num(hw.hwmon("asus") + f"/fan{n}_input") for n in (1, 2)]
     w, before = watts(), rpm()
     check("fan curve works at 15 W", min(before) > 1500 and 12 < w < 18, f"{before} RPM, {w:.1f} W")
     open(prof, "w").write("quiet"); time.sleep(5)

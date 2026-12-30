@@ -57,6 +57,9 @@ to keep it available. If z13gui is installed it opens on the same button; stop i
   limits this app writes the older interface itself, and restores the limit after a charger
   change or resume, so it has to stay running. Custom below 28 W has its own fan curve; with
   automatic fans it follows the Silent curve, which stops the fans while the chip is cool.
+- A fan curve of your own keeps the fans turning at about 3,400 RPM even at 0%. Only automatic
+  fans can stop. The curve's first point covers every lower temperature, because the fan
+  controller otherwise holds whatever speed the fans had.
 - Above 75 W, z13ctl holds the fans at 50% or higher.
 - With boosts above the sustained limit, long loads settle between the two.
 

@@ -72,7 +72,8 @@ Item {
             const pts = root.points.map(p => [p[0], p[1]])
             const t = Math.round(30 + (e.x - root.ml) / (root.width - root.ml - 12) * 70)
             const s = Math.round(100 - (e.y - 10) / (root.height - root.mb - 10) * 100)
-            pts[i][0] = Math.max(i ? pts[i - 1][0] + 1 : 30, Math.min(i < 7 ? pts[i + 1][0] - 1 : 100, t))
+            // The controller ignores a curve below its first point, so that one stays at the left edge.
+            if (i) pts[i][0] = Math.max(pts[i - 1][0] + 1, Math.min(i < 7 ? pts[i + 1][0] - 1 : 100, t))
             pts[i][1] = Math.max(0, Math.min(100, s))
             // Speeds may never fall as temperature rises, so carry neighbours along.
             for (let k = i + 1; k < 8; k++) pts[k][1] = Math.max(pts[k][1], pts[i][1])

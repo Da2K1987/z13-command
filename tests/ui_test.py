@@ -127,6 +127,7 @@ check("  and is restored with the limit after sleep", got == [("fans", full), ("
 b.resetCurve()
 got = taken(b)
 check("  and can go back to automatic", got == [("fans", []), ("low", (15, 15, 15))] and b._view()["curve"] == [], got)
+check("every curve covers a cold chip", all(be.curve_to_wire(c).startswith("20:") for c in [*be.BUILTIN_CURVES.values(), [[48, 5]] + full[1:]]))
 b._run(b._do_custom, 200, 200, 200)
 got = taken(b)
 check("limits are clamped", got[0][1]["pl1"] == "80" and got[0][1]["force"], got)

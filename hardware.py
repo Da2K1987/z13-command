@@ -68,6 +68,15 @@ def write_low_limits(pl1, pl2, pl3):
             f.write(str(watts))
 
 
+def anchored(points):
+    """The curve with its first point moved below any temperature the chip reaches.
+
+    Under its first point the controller ignores a curve and holds the fans at
+    whatever speed they had, even full speed.
+    """
+    return [[20, points[0][1]], *points[1:]] if points else []
+
+
 def write_low_curve(points):
     """Set both fans' curve ([temperature, fan %] x 8) directly; no points means automatic.
 
@@ -78,7 +87,7 @@ def write_low_curve(points):
     fan = hwmon("asus_custom_fan_curve")
     if not fan:
         raise DaemonError("This kernel exposes no fan curve controls")
-    values = [(f"pwm{n}_auto_point{i}_{k}", v) for n in (1, 2) for i, (t, p) in enumerate(points, 1)
+    values = [(f"pwm{n}_auto_point{i}_{k}", v) for n in (1, 2) for i, (t, p) in enumerate(anchored(points), 1)
               for k, v in (("temp", t), ("pwm", round(p * 255 / 100)))]
     for n in (1, 2):
         # Going back to automatic also resets the power limits, so only do it when needed.

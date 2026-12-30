@@ -5,7 +5,7 @@ import QtQuick.Layouts
 ColumnLayout {
     id: page
     spacing: 14
-    property var points: [[48, 1], [53, 9], [57, 12], [60, 17], [65, 27], [70, 35], [76, 45], [88, 80]]
+    property var points: [[30, 1], [53, 9], [57, 12], [60, 17], [65, 27], [70, 35], [76, 45], [88, 80]]
     property string picked: ""
     readonly property string modeName: ({ silent: "Silent", balanced: "Balanced", performance: "Performance", turbo: "Turbo" })[app.v.curveMode] ?? (app.v.low ? "Custom below " + app.v.pl1Min + " W" : "Custom")
     readonly property bool active: (app.v.curve ?? []).length === 8
@@ -63,7 +63,7 @@ ColumnLayout {
         }
         Label2 {
             Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.muted; font.pixelSize: 13
-            text: (page.stopped ? "The fans are stopped because the chip is cool. They start on their own as it warms up.\n" : "") + "Each mode keeps its own fan curve. Apply sets the curve for " + page.modeName + "."
+            text: (page.active ? "With your own curve, the fans keep turning at about 3,400 RPM even at 0%. Automatic fans can stop.\n" : page.stopped ? "The fans are stopped because the chip is cool. They start on their own as it warms up.\n" : "") + "Each mode keeps its own fan curve. Apply sets the curve for " + page.modeName + "."
         }
     }
 }

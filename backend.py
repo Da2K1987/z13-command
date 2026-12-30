@@ -30,15 +30,20 @@ BY_PROFILE = {p: m for m, (p, _, _) in MODES.items()}
 FIRMWARE_WATTS = {"quiet": 40, "balanced": 52, "performance": 70}
 # Points are [temperature °C, fan %].
 BUILTIN_CURVES = {
-    "Quiet": [[45, 0], [55, 8], [62, 14], [68, 22], [74, 32], [80, 45], [87, 65], [95, 100]],
-    "Standard": [[48, 1], [53, 9], [57, 12], [60, 17], [65, 27], [70, 35], [76, 45], [88, 80]],
-    "Cool": [[40, 15], [48, 25], [55, 35], [62, 45], [68, 58], [74, 72], [80, 88], [86, 100]],
+    "Quiet": [[30, 0], [55, 8], [62, 14], [68, 22], [74, 32], [80, 45], [87, 65], [95, 100]],
+    "Standard": [[30, 1], [53, 9], [57, 12], [60, 17], [65, 27], [70, 35], [76, 45], [88, 80]],
+    "Cool": [[30, 15], [48, 25], [55, 35], [62, 45], [68, 58], [74, 72], [80, 88], [86, 100]],
     "Full speed": [[30, 100], [40, 100], [50, 100], [60, 100], [70, 100], [80, 100], [90, 100], [100, 100]],
 }
 
 
 def curve_to_wire(points):
-    return ",".join(f"{int(t)}:{round(p * 255 / 100)}" for t, p in points)
+    return ",".join(f"{int(t)}:{round(p * 255 / 100)}" for t, p in hw.anchored(points))
+
+
+def from_left(points):
+    """The curve as the editor draws it, with the first point at its left edge (30 °C)."""
+    return [[30, points[0][1]], *points[1:]] if points else []
 
 
 def mode_watts(mode):
@@ -270,6 +275,15 @@ class Backend(QObject):
                 return
             if profile != "quiet":
                 self._set_low(False)
+                # Our limit or curve may have been written just after the other tool's
+                # change, so select its mode again to clear them.
+                try:
+                    if profile in BY_PROFILE:
+                        self._do_mode(BY_PROFILE[profile])
+                    else:
+                        hw.call("profile", set=profile)
+                except (hw.DaemonError, OSError) as e:
+                    self.toast.emit(str(e), True)
         self._load()
 
     # --- power modes ----------------------------------------------------------
@@ -532,10 +546,10 @@ class Backend(QObject):
             "pl2Min": limits.get("pl2", {}).get("min", 32), "pl3Min": limits.get("pl3", {}).get("min", 45),
             "pl2Max": limits.get("pl2", {}).get("max", 92), "pl3Max": limits.get("pl3", {}).get("max", 93),
             "curveMode": mode if mode in MODES else "custom",
-            "curve": self._cfg["lowCurve"] if self._cfg["low"] else
-                     [[p["temp"], round(p["pwm"] * 100 / 255)] for p in curve["points"]] if curve else [],
+            "curve": from_left(self._cfg["lowCurve"] if self._cfg["low"] else
+                               [[p["temp"], round(p["pwm"] * 100 / 255)] for p in curve["points"]] if curve else []),
             "curves": [{"name": n, "points": p, "own": False} for n, p in BUILTIN_CURVES.items()] +
-                      [{"name": n, "points": p, "own": True} for n, p in self._cfg["curves"].items()],
+                      [{"name": n, "points": from_left(p), "own": True} for n, p in self._cfg["curves"].items()],
             "lighting": {d: (st.get("devices") or {}).get(d, light) for d in ("keyboard", "lightbar")},
             "batteryLimit": st.get("battery_limit", 100), "overdrive": bool(st.get("panel_overdrive")),
             "bootSound": bool(st.get("boot_sound")), "onAC": bool(st.get("on_ac")),

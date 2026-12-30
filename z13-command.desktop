@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Z13 Command
+Comment=Power, fans, lighting and system monitoring for the ROG Flow Z13
+Exec=z13-command
+Icon=z13-command
+Terminal=false
+Categories=System;
+Keywords=TDP;fan;RGB;performance;

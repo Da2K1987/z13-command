@@ -1,0 +1,20 @@
+# Set _owner to the GitHub account that hosts the repository, then run updpkgsums.
+_owner=Da2K1987
+pkgname=z13-command
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Control panel for the 2025 ASUS ROG Flow Z13: power, fans, lighting and monitoring"
+arch=(any)
+url="https://github.com/$_owner/z13-command"
+license=(Apache-2.0)
+depends=(z13ctl pyside6 qt6-declarative qt6-svg layer-shell-qt ttf-opensans)
+optdepends=('plasma-keyboard: on-screen keyboard button'
+            'kconfig: detect the on-screen keyboard')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+  cd "$pkgname-$pkgver"
+  ./install.sh --package "$pkgdir"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+}

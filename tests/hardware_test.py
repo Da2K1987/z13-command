@@ -1,0 +1,99 @@
+"""Exercise every control on the real machine through the UI's backend, then restore.
+
+Briefly loads the CPU. Leaves the machine in the profile it started in.
+"""
+import glob, os, subprocess, sys, tempfile, time
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp()
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from PySide6.QtCore import QCoreApplication, Qt
+import backend as be
+import hardware as hw
+
+app = QCoreApplication([])
+b = be.Backend()
+errors = []
+b.toast.connect(lambda t, bad: errors.append(t) if bad else None, Qt.DirectConnection)
+state = lambda: hw.call("get-state")["state"]
+gpu = hw.hwmon("amdgpu"); fan = hw.hwmon("asus_custom_fan_curve")
+arm = "/sys/class/firmware-attributes/asus-armoury/attributes/"
+limits = lambda: [hw.num(arm + f"ppt_{n}/current_value") for n in ("pl1_spl", "pl2_sppt", "pl3_fppt")]
+failed = 0
+
+
+def check(name, ok, info=""):
+    global failed
+    failed += not ok
+    print("PASS" if ok else "FAIL", name, info, flush=True)
+
+
+def run(fn, *a):
+    b._run(fn, *a).result(30)
+    app.processEvents()
+    if errors:
+        check("no error", False, errors.pop())
+
+
+def watts():
+    v = []
+    for _ in range(4):
+        v.append(hw.num(gpu + "/power1_average", 1e6)); time.sleep(.4)
+    return sum(v) / len(v)
+
+
+start = state()
+base = hw.read("/sys/firmware/acpi/platform_profile")
+first, bat = start["profile"], int(hw.call("batterylimit-get")["value"])
+load = [subprocess.Popen(["timeout", "75", "sha256sum", "/dev/zero"]) for _ in range(os.cpu_count())]
+try:
+    run(b._do_custom, 15, 15, 15); time.sleep(3)
+    w = watts(); check("15 W limit", b._mode() == "custom" and 12 < w < 18, f"{w:.1f} W")
+    prof = next(p for p in glob.glob("/sys/class/platform-profile/*/profile") if os.access(p, os.W_OK))
+    open(prof, "w").write("quiet"); time.sleep(5)
+    w = watts(); check("15 W survives a firmware reset", 12 < w < 18, f"{w:.1f} W")
+    subprocess.run(["z13ctl", "profile", "--set", "balanced"], capture_output=True)
+    t = time.monotonic()
+    while b._cfg["low"] and time.monotonic() - t < 8:
+        time.sleep(.1)
+    took = time.monotonic() - t; time.sleep(2)
+    w = watts(); check("another tool can take over", not b._cfg["low"] and b._cfg["custom"][0] == 15 and w > 35, f"{w:.1f} W, noticed after {took:.1f} s, low={b._cfg['low']}, saved={b._cfg['custom']}")
+    run(b._do_custom, 35, 50, 60); time.sleep(5)
+    check("35/50/60 W custom", limits() == [35, 50, 60] and state()["profile"] == "custom", str(limits()))
+    w = watts(); check("boost stays within its limit", w < 61, f"{w:.1f} W")
+    run(b._do_curve, be.BUILTIN_CURVES["Cool"]); time.sleep(.5)
+    got = [hw.num(f"{fan}/pwm{n}_auto_point8_pwm") for n in (1, 2)]
+    check("fan curve on both fans", hw.num(fan + "/pwm1_enable") == 1 and got == [255, 255], str(got))
+    run(lambda: hw.call("fancurve-reset", profile="custom"))
+    check("fans back to automatic", hw.num(fan + "/pwm1_enable") == 2)
+    for m, (profile, under, _) in be.MODES.items():
+        run(b._do_mode, m); time.sleep(5); w = watts()
+        check(m, state()["profile"] == profile and limits() == list(be.mode_watts(m)) and b._mode() == m
+              and hw.read("/sys/firmware/acpi/platform_profile") == under and abs(w - be.mode_watts(m)[0]) < 5, f"{w:.1f} W, {limits()}")
+    run(b._do_curve, be.BUILTIN_CURVES["Cool"])
+    check("fan curve belongs to turbo", state()["profile"] == "z13-turbo" and "fan_curve" in state()["custom_profiles"]["z13-turbo"])
+    run(lambda: hw.call("fancurve-reset", profile="z13-turbo"))
+finally:
+    for p in load:
+        p.kill()
+    run(lambda: hw.call("profile", set=base))
+    for name, p in start.get("custom_profiles", {}).items():
+        t, c = p.get("tdp"), p.get("fan_curve")
+        if t:
+            run(b._send_tdp, name, t["pl1_spl"], t["pl2_sppt"], t["fppt"])
+        if c:
+            run(lambda: hw.call("fancurve", profile=name, set=",".join(f"{q['temp']}:{q['pwm']}" for q in c["points"])))
+    if first != base:
+        run(lambda: hw.call("profile", set=first))
+b.setBatteryLimit(bat)
+for d in ("keyboard", "lightbar"):
+    l = start.get("devices", {}).get(d, start["lighting"])
+    b.setLighting(d, l["mode"], l["color"], l["color2"], l["speed"], l["brightness"] if l["enabled"] else 0)
+b._pool.submit(lambda: None).result(30)
+end = state()
+check("lighting accepted", not errors and end.get("devices") == start.get("devices"), str(errors))
+check("battery limit unchanged", int(hw.call("batterylimit-get")["value"]) == bat, str(bat))
+check("starting profile restored", end["profile"] == first and hw.read("/sys/firmware/acpi/platform_profile") == base, first)
+saved = lambda s: {n: p for n, p in s.get("custom_profiles", {}).items() if p.get("tdp") or p.get("fan_curve")}
+check("saved profiles restored", all(saved(end).get(n) == p for n, p in saved(start).items()))
+print("fans", hw.num(hw.hwmon("asus") + "/fan1_input"), "limits", limits())
+os._exit(failed)

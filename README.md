@@ -1,0 +1,87 @@
+# Z13 Command
+
+A control panel for the 2025 ASUS ROG Flow Z13 (GZ302) on Linux: power modes, fan curves,
+lighting, battery and live monitoring, with a quick controls flyout on the side button.
+
+![Dashboard](docs/dashboard.png)
+
+| Quick controls | Fan curves |
+|---|---|
+| ![Flyout](docs/flyout.png) | ![Fans](docs/fans.png) |
+
+Unofficial. Not affiliated with or endorsed by ASUS. It changes power limits and fan behavior;
+use it at your own risk.
+
+## Requirements
+
+- 2025 ROG Flow Z13 with 32, 64 or 128 GB. Only the 64 GB GZ302EA was tested on real hardware;
+  the memory page was also tested against simulated 32 and 128 GB tablets. On other devices,
+  controls stay off until you confirm.
+- KDE Plasma on Wayland. Other desktops are untested.
+- [z13ctl](https://github.com/dahui/z13ctl), with its service running. Tested with 1.4.5.
+- PySide6, the LayerShellQt QML module and Open Sans.
+- Optional: `plasma-keyboard`, chosen in System Settings under Virtual Keyboard, for the
+  on-screen keyboard button.
+
+## Install
+
+**Any distribution, for your user only:**
+
+```sh
+./install.sh
+```
+
+It checks requirements, and asks before stopping z13gui or starting at login. Remove it with
+`./uninstall.sh`.
+
+**Arch package:** run `makepkg -si` in that folder.
+`z13ctl` comes from the AUR (`z13ctl-bin`), so install it first.
+
+The side button works while the app is running. Turn on **Device > Start in the tray at login**
+to keep it available. If z13gui is installed it opens on the same button; stop it with
+`systemctl --user mask --now z13gui`.
+
+## Power modes
+
+| Mode | Sustained limit | Applied through |
+|---|---|---|
+| Silent | 35 W | z13ctl profile `z13-silent` |
+| Balanced | 40 W | z13ctl profile `z13-balanced` |
+| Performance | 45 W | z13ctl profile `z13-performance` |
+| Turbo | 60 W, or 50 W on USB-C power | z13ctl profile `z13-turbo` |
+| Custom, 28 to 80 W | Yours | z13ctl profile `custom` |
+| Custom, 5 to 27 W | Yours | Firmware `quiet` profile and direct `asus-nb-wmi` writes |
+
+- Turbo is lower on USB-C because 60 W drained the battery on a 90 W dock.
+- z13ctl can't go below 28 W, because the kernel's `asus-armoury` interface refuses it. For lower
+  limits this app writes the older interface itself, and restores the limit after a charger
+  change or resume. It has to stay running, and fans follow the Silent curve.
+- Above 75 W, z13ctl holds the fans at 50% or higher.
+- With boosts above the sustained limit, long loads settle between the two.
+
+## Video memory
+
+![Memory](docs/memory.png)
+
+The Memory page shows how memory is split between the system and graphics, and asks the BIOS for
+another split on the next restart. It uses the amdgpu driver's `uma/carveout` file and needs your
+password.
+
+- Sizes come from the BIOS's own list, so they differ between the 32, 64 and 128 GB tablets.
+- That list can be shorter than the BIOS setup menu. On the 64 GB tablet it stops at 32 GB, although
+  setup offers 48 GB. If you leave a size that isn't listed, only BIOS setup can bring it back.
+- Sizes that would leave the system less than 8 GB are hidden.
+- To see the list on your tablet: `cat /sys/class/drm/card*/device/uma/carveout_options`
+
+## Development
+
+- `tests/ui_test.py`: clicks through the interface with a fake z13ctl. Safe anywhere.
+- `tests/hardware_test.py`: tests every control on a real Z13, then restores your settings.
+  Loads the CPU for about a minute.
+- `tests/shots.py OUTDIR`: saves a picture of each page. Changes nothing.
+
+Settings are stored in `~/.config/z13-command/settings.json`.
+
+## License
+
+[Apache 2.0](LICENSE)

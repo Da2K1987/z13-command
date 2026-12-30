@@ -67,4 +67,29 @@ ColumnLayout {
             }
         }
     }
+    Card {
+        id: about
+        title: "About"
+        readonly property var up: backend.update
+        RowLayout {
+            Layout.fillWidth: true; spacing: 10
+            ColumnLayout {
+                Layout.fillWidth: true; spacing: 5
+                Label2 { text: "Z13 Command " + backend.version; font.weight: Font.DemiBold }
+                Label2 {
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; font.pixelSize: 13
+                    color: about.up.state === "available" || about.up.state === "failed" ? Theme.warn : Theme.muted
+                    text: ({
+                        checking: "Checking GitHub…",
+                        current: "You have the latest version.",
+                        available: "Version " + about.up.version + " is available. The README explains how to update.",
+                        failed: "Couldn't check for updates. Check your internet connection, then try again."
+                    })[about.up.state] ?? "Updates are only checked when you ask."
+                }
+            }
+            Btn { visible: about.up.state === "available"; primary: true; text: "View update"; onClicked: backend.openGitHub(about.up.version) }
+            Btn { text: "Check for updates"; enabled: about.up.state !== "checking"; onClicked: backend.checkUpdate() }
+            Btn { text: "Project page"; onClicked: backend.openGitHub("") }
+        }
+    }
 }

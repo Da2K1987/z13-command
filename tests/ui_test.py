@@ -214,6 +214,39 @@ for installed, active, chosen, names, expect, nxt in [
     shot(f"memory_{installed}_{active}")
 taken(b)
 
+win.setProperty("page", 5)
+wait(400)
+
+
+def scroller(item):
+    if item.isVisible() and item.inherits("QQuickFlickable") and item.property("contentHeight") > item.height():
+        return item
+    return next((f for f in map(scroller, item.childItems()) if f), None)
+
+
+flick = scroller(win.contentItem())
+flick.setProperty("contentY", flick.property("contentHeight") - flick.height())
+wait(200)
+
+
+def offline():
+    raise OSError("offline")
+
+
+check("the version is shown", shows(win.contentItem(), "Z13 Command " + be.VERSION))
+newer = be.VERSION + ".1"
+for label, answer, text in [("a newer release is offered", lambda: newer, f"Version {newer} is available"),
+                            ("10 is newer than 9", lambda: "1.0.10", "Version 1.0.10 is available"),
+                            ("the same release is current", lambda: be.VERSION, "latest version"),
+                            ("an older release is not offered", lambda: "1.0.0", "latest version"),
+                            ("being offline is explained", offline, "Couldn't check")]:
+    hw.latest_release = answer
+    ok = tap("Check for updates")
+    wait(200)
+    check(label, ok and shows(win.contentItem(), text) and bool(find(win.contentItem(), "View update")) == ("available" in text), b._update)
+    shot("about_" + b._update["state"])
+check("checking for updates changes nothing", taken(b) == [])
+
 b._board = "GA403"
 b.stateChanged.emit()
 b.setMode("turbo")

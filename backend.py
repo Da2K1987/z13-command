@@ -8,12 +8,13 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
+from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtDBus import QDBusConnection, QDBusInterface
-from PySide6.QtGui import QOffscreenSurface, QOpenGLContext
+from PySide6.QtGui import QDesktopServices, QOffscreenSurface, QOpenGLContext
 
 import hardware as hw
 
+VERSION = "1.0.1"
 CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "z13-command")
 AUTOSTART = os.path.join(os.path.dirname(CONFIG), "autostart", "z13-command.desktop")
 # mode: (daemon profile, firmware profile underneath, (sustained, 2-minute boost, 10-second boost) W)
@@ -70,6 +71,7 @@ class Backend(QObject):
     sensorsChanged = Signal()
     stateChanged = Signal()
     toast = Signal(str, bool)
+    updateChanged = Signal()
     buttonPressed = Signal()
     mainRequested = Signal()
     _sampled = Signal(dict)
@@ -78,6 +80,7 @@ class Backend(QObject):
     def __init__(self, threads=True):
         super().__init__()
         self._path = os.path.join(CONFIG, "settings.json")
+        self._update = {"state": "", "version": ""}
         self._cfg = {"custom": [45, 45, 45], "low": False, "lowCurve": [], "curves": {}}
         try:
             with open(self._path) as f:
@@ -474,6 +477,32 @@ class Backend(QObject):
             self._info = hw.system_info(self._reader, gl_version())
         return self._info
 
+    # --- about --------------------------------------------------------------------
+    def _set_update(self, state, version=""):
+        self._update = {"state": state, "version": version}
+        self.updateChanged.emit()
+
+    @Slot()
+    def checkUpdate(self):
+        """Ask GitHub for the newest release. Runs only when the user asks."""
+        if self._update["state"] == "checking":
+            return
+        self._set_update("checking")
+        number = lambda v: [int(n) for n in v.split(".")]
+
+        def job():
+            try:
+                latest = hw.latest_release()
+                self._set_update("available" if number(latest) > number(VERSION) else "current", latest)
+            except (OSError, ValueError):  # offline, rate limited, or an odd reply
+                self._set_update("failed")
+        threading.Thread(target=job, daemon=True).start()
+
+    @Slot(str)
+    def openGitHub(self, version):
+        """The release page for a version, or the project page."""
+        QDesktopServices.openUrl(QUrl(f"https://github.com/{hw.REPO}" + (f"/releases/tag/v{version}" if version else "")))
+
     @Slot(int)
     def setVram(self, index):
         def job():  # own thread: the password prompt can stay open for a while
@@ -564,3 +593,5 @@ class Backend(QObject):
     sensors = Property("QVariantMap", lambda self: self._sensors, notify=sensorsChanged)
     history = Property("QVariantMap", lambda self: self._history, notify=sensorsChanged)
     view = Property("QVariantMap", _view, notify=stateChanged)
+    update = Property("QVariantMap", lambda self: self._update, notify=updateChanged)
+    version = Property(str, lambda self: VERSION, constant=True)

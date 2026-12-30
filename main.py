@@ -10,10 +10,9 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from backend import Backend
+from backend import VERSION, Backend
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-VERSION = "1.0.1"
 INSTANCE = f"z13-command-{os.getuid()}"
 
 

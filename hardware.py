@@ -8,6 +8,7 @@ import re
 import socket
 import subprocess
 import time
+import urllib.request
 
 RUNTIME = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
 SOCKET = os.environ.get("Z13_SOCKET", f"{RUNTIME}/z13ctl/z13ctl.sock")
@@ -15,8 +16,22 @@ PPT_DIR = os.environ.get("Z13_PPT_DIR", "/sys/devices/platform/asus-nb-wmi")
 LOW_MIN = 5
 
 
+REPO = "Da2K1987/z13-command"
+
+
 class DaemonError(Exception):
     pass
+
+
+def latest_release():
+    """Version number of the newest GitHub release, such as "1.0.1"."""
+    request = urllib.request.Request(f"https://api.github.com/repos/{REPO}/releases/latest",
+                                     headers={"User-Agent": "z13-command", "Accept": "application/vnd.github+json"})
+    with urllib.request.urlopen(request, timeout=10) as response:
+        tag = json.loads(response.read(1_000_000)).get("tag_name", "")
+    if not re.fullmatch(r"v\d+(\.\d+){1,3}", tag):
+        raise ValueError(f"unexpected release name {tag[:40]!r}")
+    return tag[1:]
 
 
 def call(cmd, **fields):

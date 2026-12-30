@@ -41,6 +41,18 @@ The side button works while the app is running. Turn on **Device > Start in the 
 to keep it available. If z13gui is installed it opens on the same button; stop it with
 `systemctl --user mask --now z13gui`.
 
+## Update
+
+**Device > About > Check for updates** compares your version with the latest GitHub release. It only
+checks when you press it, and doesn't install anything. To update, run this in your copy of the
+project, then quit the app from its tray icon and open it again:
+
+```sh
+git pull && ./install.sh
+```
+
+For the Arch package, run `git pull`, then `makepkg -si` in `packaging` again.
+
 ## Power modes
 
 | Mode | Sustained limit | Applied through |

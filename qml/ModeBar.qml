@@ -4,8 +4,8 @@ import QtQuick.Layouts
 ColumnLayout {
     spacing: 10
     Layout.fillWidth: true
-    RowLayout {
-        spacing: 10
+    GridLayout {
+        columns: app.tiny ? 3 : 5; rowSpacing: 10; columnSpacing: 10
         Repeater {
             model: [["silent", "Silent"], ["balanced", "Balanced"], ["performance", "Performance"], ["turbo", "Turbo"], ["custom", "Custom"]]
             ModeTile {

@@ -17,7 +17,7 @@ RowLayout {
     spacing: 16
     Layout.fillWidth: true
     opacity: enabled ? 1 : 0.4
-    Label2 { text: root.label; Layout.preferredWidth: 170 }
+    Label2 { text: root.label; wrapMode: Text.Wrap; Layout.preferredWidth: app.tiny ? 110 : 170 }
     Slider {
         id: s
         Layout.fillWidth: true

@@ -39,11 +39,26 @@ ColumnLayout {
     Card {
         title: "App"
         Toggle { label: "Start in the tray at login"; help: "Needed for the side button, and to restore limits below 28 W after a restart."; checked: app.v.autostart ?? false; onToggled: on => backend.setAutostart(on) }
+        RowLayout {
+            spacing: 10
+            ColumnLayout {
+                spacing: 2
+                Label2 { text: "Interface size" }
+                Label2 {
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.muted; font.pixelSize: 13
+                    text: app.zoom < backend.uiSize / 100 - 0.01 ? "Shown at " + Math.round(app.zoom * 100) + "% to fit this window. Make the window wider for the full size."
+                        : "Applies to this window and the quick controls, on top of your system's scaling."
+                }
+            }
+            Btn { text: "−"; implicitWidth: 44; leftPadding: 0; rightPadding: 0; Accessible.name: "Smaller"; enabled: backend.uiSize > 75; onClicked: backend.stepUiSize(-1) }
+            Label2 { text: backend.uiSize + "%"; Layout.preferredWidth: 46; horizontalAlignment: Text.AlignHCenter; font.weight: Font.DemiBold }
+            Btn { text: "+"; implicitWidth: 44; leftPadding: 0; rightPadding: 0; Accessible.name: "Larger"; enabled: backend.uiSize < 200; onClicked: backend.stepUiSize(1) }
+        }
     }
     Card {
         title: "System information"
         GridLayout {
-            columns: 2; columnSpacing: 40; rowSpacing: 20
+            columns: app.narrow && ui.width < 760 ? 1 : 2; columnSpacing: 40; rowSpacing: 20
             Layout.fillWidth: true
             Repeater {
                 model: backend.systemInfo()
@@ -77,7 +92,7 @@ ColumnLayout {
                 Layout.fillWidth: true; spacing: 7
                 RowLayout {
                     spacing: 16
-                    Label2 { text: drive.modelData.name; elide: Text.ElideRight; Layout.fillWidth: true }
+                    Label2 { text: drive.modelData.name; wrapMode: Text.Wrap; Layout.fillWidth: true }
                     Label2 { text: drive.modelData.kind + ", " + drive.modelData.size; color: Theme.muted }
                     Label2 { text: drive.modelData.free ? drive.modelData.free + " free" : "Not mounted"; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignRight; Layout.preferredWidth: 120 }
                 }
@@ -93,8 +108,8 @@ ColumnLayout {
         id: about
         title: "About"
         readonly property var up: backend.update
-        RowLayout {
-            Layout.fillWidth: true; spacing: 10
+        GridLayout {
+            Layout.fillWidth: true; rowSpacing: 12; columnSpacing: 10; columns: app.narrow ? 1 : 2
             ColumnLayout {
                 Layout.fillWidth: true; spacing: 5
                 Label2 { text: "Z13 Command " + backend.version; font.weight: Font.DemiBold }
@@ -109,9 +124,11 @@ ColumnLayout {
                     })[about.up.state] ?? "Updates are only checked when you ask."
                 }
             }
+            Flow { Layout.fillWidth: app.narrow; Layout.preferredWidth: app.narrow ? -1 : implicitWidth; spacing: 10
             Btn { visible: about.up.state === "available"; primary: true; text: "View update"; onClicked: backend.openGitHub(about.up.version) }
             Btn { text: "Check for updates"; enabled: about.up.state !== "checking"; onClicked: backend.checkUpdate() }
             Btn { text: "Project page"; onClicked: backend.openGitHub("") }
+            }
         }
     }
 }

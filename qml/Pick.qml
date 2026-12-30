@@ -16,7 +16,12 @@ ComboBox {
         background: Rectangle { color: highlighted ? Theme.line : "transparent" }
     }
     popup: Popup {
-        y: c.height + 4; width: c.width; padding: 4
+        // The list lives outside the scaled interface, so it has to scale and place itself:
+        // below the box, or above it when there isn't room.
+        property bool above: false
+        onAboutToShow: above = c.mapToItem(null, 0, c.height + 4).y + implicitHeight * app.zoom > app.height
+        y: above ? -implicitHeight - 4 : c.height + 4
+        scale: app.zoom; transformOrigin: Popup.TopLeft; width: c.width; padding: 4
         implicitHeight: contentItem.implicitHeight + 8
         contentItem: ListView { implicitHeight: contentHeight; model: c.popup.visible ? c.delegateModel : null; clip: true }
         background: Rectangle { color: Theme.raised; border.color: Theme.line }

@@ -35,11 +35,17 @@ ColumnLayout {
             text: page.hot ? "This curve keeps fans slow at high temperatures. The chip will run hot and slow itself down."
                            : "Drag the points to shape the curve. Both fans follow it. The dashed line is the CPU temperature now."
         }
-        RowLayout {
+        GridLayout {
+            columns: app.narrow ? 1 : 2; rowSpacing: 10; columnSpacing: 10
+            RowLayout {
+            Layout.fillWidth: true
             spacing: 10
             Btn { text: "Apply"; primary: true; enabled: app.v.ready; onClicked: backend.applyCurve(page.points) }
             Btn { text: "Use automatic fans"; enabled: page.active; onClicked: backend.resetCurve() }
-            Item { Layout.fillWidth: true }
+            }
+            RowLayout {
+            spacing: 10
+            Layout.alignment: app.narrow ? Qt.AlignLeft : Qt.AlignRight
             Btn {
                 readonly property bool own: (app.v.curves ?? []).some(c => c.own && c.name === page.picked)
                 visible: own; text: "Delete profile"; onClicked: { backend.deleteCurve(page.picked); page.picked = "" }
@@ -52,6 +58,7 @@ ColumnLayout {
                 onAccepted: save.clicked()
             }
             Btn { id: save; text: "Save"; enabled: name.text.trim() !== ""; onClicked: { backend.saveCurve(name.text, page.points); page.picked = name.text.trim(); name.clear() } }
+            }
         }
     }
     Card {

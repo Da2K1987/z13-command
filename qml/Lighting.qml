@@ -30,8 +30,8 @@ ColumnLayout {
         property var current
         signal picked(var v)
         spacing: 8
-        Label2 { text: ch.label; Layout.preferredWidth: 130 }
-        Repeater { model: ch.opts; Btn { required property var modelData; text: modelData[1]; selected: ch.current === modelData[0]; onClicked: ch.picked(modelData[0]) } }
+        Label2 { text: ch.label; Layout.preferredWidth: app.tiny ? 96 : 130; Layout.preferredHeight: 38; Layout.alignment: Qt.AlignTop; verticalAlignment: Text.AlignVCenter }
+        Flow { Layout.fillWidth: true; spacing: 8; Repeater { model: ch.opts; Btn { required property var modelData; text: modelData[1]; selected: ch.current === modelData[0]; onClicked: ch.picked(modelData[0]) } } }
     }
     component ColorEdit: ColumnLayout {
         id: ed
@@ -41,7 +41,9 @@ ColumnLayout {
         spacing: 10
         RowLayout {
             spacing: 8
-            Label2 { text: ed.label; Layout.preferredWidth: 130 }
+            Label2 { text: ed.label; Layout.preferredWidth: app.tiny ? 96 : 130; Layout.preferredHeight: 36; Layout.alignment: Qt.AlignTop; verticalAlignment: Text.AlignVCenter }
+            Flow {
+            Layout.fillWidth: true; spacing: 8
             Repeater {
                 model: ["#ff0000", "#ff6a00", "#ffd000", "#30ff40", "#00ffd0", "#0090ff", "#3030ff", "#a020ff", "#ff20a0", "#ffffff"]
                 AbstractButton {
@@ -56,17 +58,17 @@ ColumnLayout {
             }
             TextField {
                 id: hex
-                Layout.leftMargin: 10
                 implicitWidth: 100; implicitHeight: 36; leftPadding: 12; color: Theme.text; font.pixelSize: 14
                 text: ed.value.toString().toUpperCase()
                 validator: RegularExpressionValidator { regularExpression: /#?[0-9a-fA-F]{6}/ }
                 onEditingFinished: { ed.picked("#" + text.replace("#", "")); text = Qt.binding(() => ed.value.toString().toUpperCase()) }
                 background: Rectangle { color: Theme.raised; border.width: hex.activeFocus ? 1 : 0; border.color: Theme.accent }
             }
+            }
         }
         Slider {
             id: hue
-            Layout.leftMargin: 138; Layout.fillWidth: true; Layout.maximumWidth: 510
+            Layout.leftMargin: app.tiny ? 104 : 138; Layout.fillWidth: true; Layout.maximumWidth: 510
             value: Math.max(0, ed.value.hsvHue)
             Accessible.name: ed.label + " hue"
             onMoved: ed.picked(Qt.hsva(value, 1, 1, 1))

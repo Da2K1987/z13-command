@@ -15,7 +15,8 @@ from PySide6.QtGui import QDesktopServices, QOffscreenSurface, QOpenGLContext
 import desktop
 import hardware as hw
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
+UI_SIZES = (75, 90, 100, 110, 125, 150, 175, 200)  # %, on top of the system's own scaling
 CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "z13-command")
 AUTOSTART = os.path.join(os.path.dirname(CONFIG), "autostart", "z13-command.desktop")
 # mode: (daemon profile, firmware profile underneath, (sustained, 2-minute boost, 10-second boost) W)
@@ -74,6 +75,7 @@ class Backend(QObject):
     toast = Signal(str, bool)
     updateChanged = Signal()
     deskChanged = Signal()
+    uiSizeChanged = Signal()
     drivesChanged = Signal()
     _drivesRead = Signal(list)
     _deskRead = Signal(dict, float)
@@ -96,7 +98,7 @@ class Backend(QObject):
         self._deskDone.connect(lambda: QTimer.singleShot(400, self._poll_desk))
         self._desk_timer = QTimer(self, interval=1500)
         self._desk_timer.timeout.connect(self._poll_desk)
-        self._cfg = {"custom": [45, 45, 45], "low": False, "lowCurve": [], "curves": {}}
+        self._cfg = {"custom": [45, 45, 45], "low": False, "lowCurve": [], "curves": {}, "uiSize": 100}
         try:
             with open(self._path) as f:
                 self._cfg.update(json.load(f))
@@ -577,6 +579,22 @@ class Backend(QObject):
             self._drives = found
             self.drivesChanged.emit()
 
+    # --- interface size ---------------------------------------------------------------
+    @Slot(int)
+    def setUiSize(self, percent):
+        percent = max(UI_SIZES[0], min(UI_SIZES[-1], percent))
+        if percent != self._cfg["uiSize"]:
+            self._cfg["uiSize"] = percent
+            self._save()
+            self.uiSizeChanged.emit()
+
+    @Slot(int)
+    def stepUiSize(self, direction):
+        now = self._cfg["uiSize"]
+        steps = [s for s in UI_SIZES if (s > now if direction > 0 else s < now)]
+        if steps:
+            self.setUiSize(steps[0] if direction > 0 else steps[-1])
+
     # --- about --------------------------------------------------------------------
     def _set_update(self, state, version=""):
         self._update = {"state": state, "version": version}
@@ -701,4 +719,5 @@ class Backend(QObject):
     update = Property("QVariantMap", lambda self: self._update, notify=updateChanged)
     desk = Property("QVariantMap", lambda self: self._desk, notify=deskChanged)
     drives = Property("QVariantList", lambda self: self._drives, notify=drivesChanged)
+    uiSize = Property(int, lambda self: self._cfg["uiSize"], notify=uiSizeChanged)
     version = Property(str, lambda self: VERSION, constant=True)

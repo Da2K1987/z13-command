@@ -330,6 +330,92 @@ for label, answer, text in [("a newer release is offered", lambda: newer, f"Vers
     shot("about_" + b._update["state"])
 check("checking for updates changes nothing", taken(b) == [])
 
+# Every page at many sizes: nothing may leave the window, be cut short, or land outside its card.
+STATE["lighting"]["mode"] = "breathe"  # shows both color editors
+STATE["autoswitch"] = {"enabled": True, "ac": "", "battery": ""}
+b._pool.submit(b._load).result()
+wait(200)
+
+
+def misfits():
+    out = []
+    for item in walk(win.contentItem()):
+        text = str(item.property("text") or "")
+        if not text or item.width() <= 0:
+            continue
+        left, right = item.mapToScene(QPointF(0, 0)).x(), item.mapToScene(QPointF(item.width(), 0)).x()
+        if left < 0 or right > win.width() - 10 * win.property("zoom"):
+            out.append(f"outside: {text[:30]}")
+        elif item.property("truncated"):
+            out.append(f"cut short: {text[:30]}")
+    return sorted(set(out))
+
+
+for w, h, size in [(1120, 900, 100), (1280, 800, 75), (860, 700, 100), (800, 1280, 100), (690, 700, 100), (540, 900, 100),
+                   (1024, 600, 125), (1707, 1067, 150), (1707, 1067, 200), (1000, 700, 200), (400, 320, 200)]:
+    b.setUiSize(size)
+    win.resize(w, h)
+    bad = []
+    for i, name in enumerate(("Dashboard", "Power", "Fans", "Lighting", "Memory", "Device")):
+        win.setProperty("page", i)
+        wait(120)
+        bad += [f"{name} {m}" for m in misfits()]
+        if (w, h) in ((540, 900), (400, 320)):
+            shot(f"fit_{w}_{i}")
+    check(f"{w}x{h} at {size}% fits", not bad, bad)
+nav = [i for i in walk(win.contentItem()) if i.inherits("QQuickAbstractButton") and i.metaObject().indexOfProperty("on") >= 0]
+check("the smallest window still reaches every page", len(nav) == 6 and all(middle(n).y() < win.height() for n in nav))
+b.setUiSize(150)
+win.resize(1500, 1000)
+win.setProperty("page", 1)
+wait(400)
+taken(b)
+root = win.contentItem()
+while root.parentItem():
+    root = root.parentItem()
+for place in ("below", "above"):
+    if place == "above":
+        win.resize(1500, 950)
+        wait(300)
+    else:
+        win.resize(1500, 1500)
+        wait(300)
+    drop = next(i for i in walk(win.contentItem()) if i.inherits("QQuickComboBox"))
+    press(middle(drop).x(), middle(drop).y())
+    shot("drop_" + place)
+    entries = [i for i in walk(root) if i.inherits("QQuickItemDelegate")]
+    ys = [middle(i).y() for i in entries]
+    top, half = middle(drop).y(), drop.height() * 0.75
+    near = min(abs(y - top) for y in ys) if ys else 999
+    check(f"a drop-down opens {place}, next to its box", ys and near < half + 45 and all(0 < y < win.height() for y in ys)
+          and (min(ys) > top if place == "below" else max(ys) < top), (top, ys))
+    if len(entries) > 1:
+        press(middle(entries[1]).x(), middle(entries[1]).y())
+    got = taken(b)
+    check("  and picks the entry that was tapped", ("autoswitch", {"enabled": True, "ac": "z13-silent", "battery": ""}) in got, got)
+for size, (w, h) in ((200, (1707, 1067)), (150, (1280, 720)), (75, (1707, 1067)), (200, (500, 800))):
+    b.setUiSize(size)
+    fly.resize(w, h)
+    QMetaObject.invokeMethod(fly, "toggle")
+    wait(500)
+    STATE["profile"] = "quiet"
+    fly_tap("balanced")
+    edge = [i.mapToScene(QPointF(i.width(), 0)).x() for i in walk(fly.contentItem()) if i.property("mode")]
+    check(f"flyout at {size}% on {w}x{h}", STATE["profile"] == "z13-balanced" and max(edge) <= w, (STATE["profile"], edge))
+    if len(sys.argv) > 1:
+        fly.grabWindow().save(f"{sys.argv[1]}/fly_{size}_{w}.png")
+    QMetaObject.invokeMethod(fly, "toggle")
+    wait(400)
+b.setUiSize(100)
+b.stepUiSize(1)
+b.stepUiSize(1)
+up = b._cfg["uiSize"]
+b.setUiSize(999)
+check("size steps and limits", up == 125 and b._cfg["uiSize"] == 200)
+b.setUiSize(100)
+win.resize(1120, 900)
+taken(b)
+
 b._board = "GA403"
 b.stateChanged.emit()
 b.setMode("turbo")

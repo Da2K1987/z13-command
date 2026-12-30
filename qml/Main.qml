@@ -8,11 +8,29 @@ ApplicationWindow {
     property bool ready: v.ready ?? false
     property int page: 0
     readonly property var pages: ["Dashboard", "Power", "Fans", "Lighting", "Memory", "Device"]
-    width: 1120; height: 900; minimumWidth: 940; minimumHeight: 560
+    // Interface size, reduced when the window is too narrow for it. Pages lay out in ui's
+    // unscaled width, so a larger size simply leaves them less room.
+    readonly property real zoom: Math.max(0.5, Math.min(backend.uiSize / 100, width / 540))
+    readonly property bool narrow: ui.width < 940
+    readonly property bool tiny: ui.width < 690
+    minimumWidth: 400; minimumHeight: 320
+    Component.onCompleted: {
+        // One screen's size, not the whole desktop's, which spans every monitor.
+        width = Math.min(1120 * backend.uiSize / 100, (Screen.width || 1280) * 0.94)
+        height = Math.min(900 * backend.uiSize / 100, (Screen.height || 800) * 0.88)
+    }
+    Binding { target: Theme; property: "sharp"; value: Math.max(1, backend.uiSize / 100) }
+    Shortcut { sequences: [StandardKey.ZoomIn, "Ctrl+="]; onActivated: backend.stepUiSize(1) }
+    Shortcut { sequences: [StandardKey.ZoomOut]; onActivated: backend.stepUiSize(-1) }
+    Shortcut { sequence: "Ctrl+0"; onActivated: backend.setUiSize(100) }
     title: "Z13 Command"
     color: Theme.bg
     onVisibleChanged: backend.setVisible("main", visible)
 
+    Item {
+    id: ui
+    width: app.width / app.zoom; height: app.height / app.zoom
+    scale: app.zoom; transformOrigin: Item.TopLeft
     RowLayout {
         anchors.fill: parent
         spacing: 0
@@ -21,9 +39,11 @@ ApplicationWindow {
             color: Theme.side
             Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.line }
             ColumnLayout {
-                anchors { fill: parent; topMargin: 20; bottomMargin: 16 }
+                id: side
+                readonly property bool short_: ui.height < 600
+                anchors { fill: parent; topMargin: short_ ? 8 : 20; bottomMargin: short_ ? 8 : 16 }
                 spacing: 4
-                Heading { text: "Z13"; font.pixelSize: 26; font.italic: true; color: Theme.accentBright; Layout.alignment: Qt.AlignHCenter; Layout.bottomMargin: 14 }
+                Heading { text: "Z13"; font.pixelSize: 26; font.italic: true; color: Theme.accentBright; Layout.alignment: Qt.AlignHCenter; Layout.bottomMargin: 14; visible: !side.short_ }
                 Repeater {
                     model: app.pages
                     AbstractButton {
@@ -31,7 +51,7 @@ ApplicationWindow {
                         required property int index
                         required property string modelData
                         readonly property bool on: app.page === index
-                        Layout.fillWidth: true; implicitHeight: 70
+                        Layout.fillWidth: true; implicitHeight: side.short_ ? Math.max(30, Math.min(70, (ui.height - 40) / 6)) : 70
                         Accessible.name: modelData
                         onClicked: app.page = index
                         background: Rectangle {
@@ -42,13 +62,13 @@ ApplicationWindow {
                             Column {
                                 anchors.centerIn: parent; spacing: 5
                                 Icon { name: nav.modelData.toLowerCase(); color: nav.on ? Theme.accentBright : Theme.muted; anchors.horizontalCenter: parent.horizontalCenter }
-                                Label2 { text: nav.modelData; font.pixelSize: 12; color: nav.on ? Theme.text : Theme.muted; anchors.horizontalCenter: parent.horizontalCenter }
+                                Label2 { text: nav.modelData; visible: nav.height >= 50; font.pixelSize: 12; color: nav.on ? Theme.text : Theme.muted; anchors.horizontalCenter: parent.horizontalCenter }
                             }
                         }
                     }
                 }
                 Item { Layout.fillHeight: true }
-                Label2 { text: app.v.onAC ? "Plugged in" : "On battery"; color: Theme.muted; font.pixelSize: 12; Layout.alignment: Qt.AlignHCenter; visible: app.ready }
+                Label2 { text: app.v.onAC ? "Plugged in" : "On battery"; color: Theme.muted; font.pixelSize: 12; Layout.alignment: Qt.AlignHCenter; visible: app.ready && !side.short_ }
             }
         }
         Flickable {
@@ -92,8 +112,9 @@ ApplicationWindow {
         color: Theme.raised; border.color: bad ? Theme.warn : Theme.line
         opacity: 0; visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: 150 } }
-        Label2 { id: msg; anchors.centerIn: parent; width: Math.min(implicitWidth, app.width - 96); wrapMode: Text.Wrap }
+        Label2 { id: msg; anchors.centerIn: parent; width: Math.min(implicitWidth, ui.width - 96); wrapMode: Text.Wrap }
         Timer { id: hide; interval: toast.bad ? 7000 : 3000; onTriggered: toast.opacity = 0 }
         Connections { target: backend; function onToast(text, bad) { msg.text = text; toast.bad = bad; toast.opacity = 1; hide.restart() } }
+    }
     }
 }

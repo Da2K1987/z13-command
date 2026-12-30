@@ -38,9 +38,9 @@ ColumnLayout {
         Graph { values: tile.values; max: tile.max; Layout.fillWidth: true; height: 48 }
     }
 
-    Card { title: "Screen and sound"; Levels {} }
-    RowLayout {
-        spacing: 14
+    Card { title: "Screen and sound"; Levels { wide: !app.tiny } }
+    GridLayout {
+        columns: app.narrow ? 1 : 3; rowSpacing: 14; columnSpacing: 14
         Tile {
             title: "CPU"; value: s.cpu ?? 0; unit: "%"; values: page.h.cpu.slice()
             Stat { k: "Top speed"; val: page.n(s.freq, 2) + " GHz" }
@@ -93,10 +93,10 @@ ColumnLayout {
                 }
             }
         }
-        Label2 { text: "Each pair of bars is one core's two threads; the number is its speed in GHz."; color: Theme.muted; font.pixelSize: 13 }
+        Label2 { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "Each pair of bars is one core's two threads; the number is its speed in GHz."; color: Theme.muted; font.pixelSize: 13 }
     }
-    RowLayout {
-        spacing: 14
+    GridLayout {
+        columns: app.tiny ? 1 : 2; rowSpacing: 14; columnSpacing: 14
         Card {
             title: "Memory"; Layout.preferredWidth: 1; Layout.fillHeight: true
             Stat { k: "System RAM"; val: page.n(s.mem, 1) + " / " + page.n(s.memTotal, 1) + " GB" }

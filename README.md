@@ -90,6 +90,13 @@ password.
 - Sizes that would leave the system less than 8 GB are hidden.
 - To see the list on your tablet: `cat /sys/class/drm/card*/device/uma/carveout_options`
 
+## Interface size
+
+The app follows your system's display scaling. To make it larger or smaller than that, use
+**Device > App > Interface size** (75% to 200%), or Ctrl and +, - or 0. It applies to the quick
+controls too. Pages rearrange to fit narrow windows and portrait screens, and a size too large for
+the window is reduced to fit.
+
 ## Desktop controls
 
 - Brightness uses Plasma, sound and microphone use PipeWire (`wpctl`), Wi-Fi uses NetworkManager

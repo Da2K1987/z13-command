@@ -39,8 +39,8 @@ ColumnLayout {
         visible: page.m.active > 0
         Split { label: "Now"; vram: page.m.active }
         Split { label: "After you restart"; vram: page.pick; visible: page.pick !== page.m.active }
-        RowLayout {
-            spacing: 40
+        GridLayout {
+            columns: app.tiny ? 1 : 2; columnSpacing: 40; rowSpacing: 6
             Label2 { text: "System memory in use: " + page.gb(page.s.mem); Layout.preferredWidth: 1; Layout.fillWidth: true; color: Theme.muted }
             Label2 { text: "Video memory in use: " + page.gb(page.s.vram); Layout.preferredWidth: 1; Layout.fillWidth: true; color: Theme.muted }
         }

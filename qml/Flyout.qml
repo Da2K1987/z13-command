@@ -55,10 +55,13 @@ Window {
 
     Item {
         id: panel
+        // The chosen interface size, or less if the screen is too narrow for it.
+        readonly property real zoom: Math.max(0.5, Math.min(backend.uiSize / 100, (parent.width - 32) / 380))
         width: 380
-        height: Math.min(parent.height - 32, col.implicitHeight + 44)
-        anchors.verticalCenter: parent.verticalCenter
-        x: app.open ? parent.width - width - 16 : parent.width + 8
+        height: Math.min((parent.height - 32) / zoom, col.implicitHeight + 44)
+        scale: zoom; transformOrigin: Item.TopLeft
+        y: (parent.height - height * zoom) / 2
+        x: app.open ? parent.width - width * zoom - 16 : parent.width + 8
         Behavior on x { NumberAnimation { duration: 180; easing.type: Easing.OutCubic; onRunningChanged: if (!running && !app.open) app.visible = false } }
         Cut { anchors.fill: parent; cut: 22; fill: Theme.bg; edge: Theme.line }
         Rectangle { x: 22; width: 90; height: 3; color: Theme.accent }
@@ -67,6 +70,7 @@ Window {
         anchors { fill: parent; margins: 22; rightMargin: 2 }
         contentHeight: col.implicitHeight; clip: true
         layer.enabled: interactive  // icons ignore clip
+        layer.textureSize: Qt.size(width * panel.zoom * Screen.devicePixelRatio, height * panel.zoom * Screen.devicePixelRatio)
         Rectangle { width: parent.width; height: parent.height; color: Theme.bg; visible: parent.height > 0 }
         boundsBehavior: Flickable.StopAtBounds
         interactive: contentHeight > height

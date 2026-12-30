@@ -1,15 +1,13 @@
 import QtQuick
 
-Canvas {
+Crisp {
     property var values: []
     property real max: 100
     property color stroke: Theme.accent
     onValuesChanged: requestPaint()
     onStrokeChanged: requestPaint()
-    onWidthChanged: requestPaint()
-    onPaint: {
-        const c = getContext("2d"), w = width, h = height, n = 90
-        c.reset()
+    onDraw: c => {
+        const w = width, h = height, n = 90
         c.strokeStyle = Theme.line; c.lineWidth = 1
         for (const f of [0, 0.5, 1]) { const y = Math.round(f * (h - 2)) + 0.5; c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke() }
         if (!values || values.length < 2) return

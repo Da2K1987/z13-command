@@ -12,15 +12,14 @@ Item {
     function py(p) { return 10 + (100 - p) / 100 * (height - mb - 10) }
     onPointsChanged: cv.requestPaint()
     onTempChanged: cv.requestPaint()
-    Canvas {
+    Crisp {
         id: cv
         anchors.fill: parent
         property color accent: Theme.accent
         onAccentChanged: requestPaint()
-        onWidthChanged: requestPaint()
-        onPaint: {
-            const c = getContext("2d"), r = root
-            c.reset(); c.font = "12px sans-serif"; c.lineWidth = 1
+        onDraw: c => {
+            const r = root
+            c.font = "12px sans-serif"; c.lineWidth = 1
             for (let p = 0; p <= 100; p += 25) {
                 c.strokeStyle = Theme.line; c.beginPath(); c.moveTo(r.ml, r.py(p)); c.lineTo(width - 12, r.py(p)); c.stroke()
                 c.fillStyle = Theme.muted; c.textAlign = "right"; c.fillText(p + "%", r.ml - 8, r.py(p) + 4)

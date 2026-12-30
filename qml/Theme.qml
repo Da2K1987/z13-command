@@ -13,5 +13,6 @@ QtObject {
     readonly property color text: "#f2f2f4"
     readonly property color muted: "#a0a0aa"
     readonly property color warn: "#ffab3d"
+    property real sharp: 1  // how much Crisp canvases oversample; follows the interface size
     readonly property string display: "Open Sans Condensed"
 }

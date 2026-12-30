@@ -64,14 +64,16 @@ Window {
         Rectangle { x: 22; width: 90; height: 3; color: Theme.accent }
         MouseArea { anchors.fill: parent }
         Flickable {
-        anchors { fill: parent; margins: 22; rightMargin: 0 }
+        anchors { fill: parent; margins: 22; rightMargin: 2 }
         contentHeight: col.implicitHeight; clip: true
+        layer.enabled: interactive  // icons ignore clip
+        Rectangle { width: parent.width; height: parent.height; color: Theme.bg; visible: parent.height > 0 }
         boundsBehavior: Flickable.StopAtBounds
         interactive: contentHeight > height
         ScrollBar.vertical: ScrollBar { policy: parent.interactive ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
         ColumnLayout {
             id: col
-            width: parent.width - 22
+            width: parent.width - 20
             spacing: 14
             RowLayout {
                 Heading { text: "Quick controls"; font.pixelSize: 20; Layout.fillWidth: true }

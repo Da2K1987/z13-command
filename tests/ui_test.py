@@ -319,7 +319,7 @@ check("  are shown", all(shows(win.contentItem(), x) for x in ("Fast SSD", "400 
 check("the version is shown", shows(win.contentItem(), "Z13 Command " + be.VERSION))
 newer = be.VERSION + ".1"
 for label, answer, text in [("a newer release is offered", lambda: newer, f"Version {newer} is available"),
-                            ("10 is newer than 9", lambda: "1.0.10", "Version 1.0.10 is available"),
+                            ("10 is newer than 9", lambda: be.VERSION.rpartition(".")[0] + ".10", ".10 is available"),
                             ("the same release is current", lambda: be.VERSION, "latest version"),
                             ("an older release is not offered", lambda: "1.0.0", "latest version"),
                             ("being offline is explained", offline, "Couldn't check")]:

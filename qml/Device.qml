@@ -66,6 +66,28 @@ ColumnLayout {
                 }
             }
         }
+        Label2 { text: "Drives and SD cards"; font.weight: Font.DemiBold; Layout.topMargin: 8 }
+        Timer { interval: 5000; running: app.visible; repeat: true; triggeredOnStart: true; onTriggered: backend.refreshDrives() }
+        Label2 { visible: backend.drives.length === 0; text: "No drives found"; color: Theme.muted }
+        Repeater {
+            model: backend.drives
+            ColumnLayout {
+                id: drive
+                required property var modelData
+                Layout.fillWidth: true; spacing: 7
+                RowLayout {
+                    spacing: 16
+                    Label2 { text: drive.modelData.name; elide: Text.ElideRight; Layout.fillWidth: true }
+                    Label2 { text: drive.modelData.kind + ", " + drive.modelData.size; color: Theme.muted }
+                    Label2 { text: drive.modelData.free ? drive.modelData.free + " free" : "Not mounted"; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignRight; Layout.preferredWidth: 120 }
+                }
+                Rectangle {
+                    visible: drive.modelData.free !== ""
+                    Layout.fillWidth: true; implicitHeight: 6; color: Theme.line
+                    Rectangle { width: parent.width * drive.modelData.used; height: 6; color: drive.modelData.used > 0.9 ? Theme.warn : Theme.accent }
+                }
+            }
+        }
     }
     Card {
         id: about

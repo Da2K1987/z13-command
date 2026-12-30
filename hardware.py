@@ -269,6 +269,48 @@ def system_info(sensors, gl_version=""):
     ]
 
 
+def size_label(n):
+    """Decimal units, as printed on the drive."""
+    if n >= 999.5e9:
+        return f"{n / 1e12:.1f}".removesuffix(".0") + " TB"
+    return f"{n / 1e9:.0f} GB" if n >= 9.95e9 else f"{n / 1e9:.1f} GB"
+
+
+def drives():
+    """Physical drives and SD cards with their free space. No serial numbers."""
+    out = subprocess.run(["lsblk", "-J", "-b", "-o", "NAME,MODEL,SIZE,TYPE,TRAN,ROTA,MOUNTPOINTS,FSAVAIL,FSSIZE"],
+                         capture_output=True, text=True, timeout=10, check=True).stdout
+
+    def mounted(node):
+        """(size, free) of each file system in use, looking inside encrypted partitions too."""
+        points = [p for p in node.get("mountpoints") or [] if p and p.startswith("/")]
+        if points and node.get("fssize") and not all(p.startswith(("/boot", "/efi")) for p in points):
+            yield int(node["fssize"]), int(node["fsavail"] or 0)
+        for child in node.get("children") or []:
+            yield from mounted(child)
+
+    found = []
+    for disk in json.loads(out)["blockdevices"]:
+        name = disk["name"]
+        if disk["type"] != "disk" or not int(disk["size"] or 0) or re.match(r"zram|ram|loop|nbd|mmcblk\d+(boot|rpmb)", name):
+            continue
+        model = (disk.get("model") or "").strip()
+        if name.startswith("mmcblk"):
+            card = read(f"/sys/block/{name}/device/type") != "MMC"
+            kind = "SD card" if card else "Internal storage"
+            model = model or read(f"/sys/block/{name}/device/name", "")
+        elif disk.get("tran") == "usb":
+            kind = "USB drive"
+        else:
+            kind = "Hard drive" if disk.get("rota") else "SSD"
+        systems = list(mounted(disk))
+        total, free = sum(s for s, _ in systems), sum(f for _, f in systems)
+        found.append({"name": model or kind, "kind": kind, "size": size_label(int(disk["size"])),
+                      "free": size_label(free) if systems else "", "used": 1 - free / total if total else 0.0})
+    order = ["SSD", "Internal storage", "Hard drive", "SD card", "USB drive"]
+    return sorted(found, key=lambda d: order.index(d["kind"]))
+
+
 MIN_SYSTEM_GB = 8
 
 

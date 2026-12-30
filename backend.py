@@ -12,9 +12,10 @@ from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtDBus import QDBusConnection, QDBusInterface
 from PySide6.QtGui import QDesktopServices, QOffscreenSurface, QOpenGLContext
 
+import desktop
 import hardware as hw
 
-VERSION = "1.0.1"
+VERSION = "1.1.0"
 CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "z13-command")
 AUTOSTART = os.path.join(os.path.dirname(CONFIG), "autostart", "z13-command.desktop")
 # mode: (daemon profile, firmware profile underneath, (sustained, 2-minute boost, 10-second boost) W)
@@ -72,6 +73,11 @@ class Backend(QObject):
     stateChanged = Signal()
     toast = Signal(str, bool)
     updateChanged = Signal()
+    deskChanged = Signal()
+    drivesChanged = Signal()
+    _drivesRead = Signal(list)
+    _deskRead = Signal(dict, float)
+    _deskDone = Signal()
     buttonPressed = Signal()
     mainRequested = Signal()
     _sampled = Signal(dict)
@@ -81,6 +87,15 @@ class Backend(QObject):
         super().__init__()
         self._path = os.path.join(CONFIG, "settings.json")
         self._update = {"state": "", "version": ""}
+        self._desk = {}
+        self._drives, self._reading_drives = [], False
+        self._drivesRead.connect(self._on_drives)
+        self._desk_pool = ThreadPoolExecutor(1)  # apart from _pool, so sliders never wait for a mode change
+        self._desk_jobs, self._desk_lock, self._desk_changed = {}, threading.Lock(), 0.0
+        self._deskRead.connect(self._on_desk)
+        self._deskDone.connect(lambda: QTimer.singleShot(400, self._poll_desk))
+        self._desk_timer = QTimer(self, interval=1500)
+        self._desk_timer.timeout.connect(self._poll_desk)
         self._cfg = {"custom": [45, 45, 45], "low": False, "lowCurve": [], "curves": {}}
         try:
             with open(self._path) as f:
@@ -477,6 +492,91 @@ class Backend(QObject):
             self._info = hw.system_info(self._reader, gl_version())
         return self._info
 
+    # --- brightness, sound, radios, touchpad ---------------------------------------
+    def _poll_desk(self):
+        def job():
+            asked = time.monotonic()
+            try:
+                self._deskRead.emit(desktop.read(), asked)
+            except OSError:
+                pass
+        self._desk_pool.submit(job)
+
+    def _on_desk(self, values, asked):
+        # A reading older than the latest change would make the control jump back.
+        if asked > self._desk_changed and values != self._desk:
+            self._desk = values
+            self.deskChanged.emit()
+
+    def _set_desk(self, key, fn, value, **shown):
+        """Apply off the UI thread. While a slider moves, only its newest value is sent."""
+        self._desk = {**self._desk, key: value, **shown}
+        self._desk_changed = time.monotonic()
+        self.deskChanged.emit()
+        with self._desk_lock:
+            waiting = key in self._desk_jobs
+            self._desk_jobs[key] = (fn, value)
+        if waiting:
+            return
+
+        def job():
+            with self._desk_lock:
+                f, v = self._desk_jobs.pop(key)
+            try:
+                f(v)
+            except OSError as e:
+                self.toast.emit(f"That didn't work: {e}", True)
+            self._desk_changed = time.monotonic()
+            self._deskDone.emit()
+        self._desk_pool.submit(job)
+
+    @Slot(str, int)
+    def setLevel(self, key, value):
+        self._set_desk(key, {"brightness": desktop.set_brightness, "volume": desktop.set_volume, "mic": desktop.set_mic}[key], value)
+
+    @Slot(str, bool)
+    def setSwitch(self, key, on):
+        if key == "airplane":
+            return self._set_airplane(on)
+        radios = {k: self._desk.get(k) for k in ("wifi", "bluetooth")}
+        shown = {}
+        if key in radios:
+            radios[key] = on
+            shown["airplane"] = not any(radios.values())
+        self._set_desk(key, {"muted": desktop.set_muted, "micMuted": desktop.set_mic_muted, "touchpad": desktop.set_touchpad,
+                             "wifi": desktop.set_wifi, "bluetooth": desktop.set_bluetooth}[key], on, **shown)
+
+    def _set_airplane(self, on):
+        """Turn both radios off, and later bring back the ones that were on."""
+        have = [k for k in ("wifi", "bluetooth") if self._desk.get(k) is not None]
+        if on:
+            self._cfg["radios"] = [k for k in have if self._desk[k]]
+            self._save()
+        back = [k for k in self._cfg.get("radios") or have if k in have] or have
+        for key in have if on else back:
+            self.setSwitch(key, not on)
+
+    # --- drives ---------------------------------------------------------------------
+    @Slot()
+    def refreshDrives(self):
+        if self._reading_drives:
+            return
+        self._reading_drives = True
+
+        def job():  # own thread: a drive that stopped answering can hold this up
+            try:
+                found = hw.drives()
+            except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+                found = []
+            self._drivesRead.emit(found)
+        threading.Thread(target=job, daemon=True).start()
+
+    def _on_drives(self, found):
+        self._reading_drives = False
+        if found != self._drives:
+            self._drives = found
+            self.drivesChanged.emit()
+
     # --- about --------------------------------------------------------------------
     def _set_update(self, state, version=""):
         self._update = {"state": state, "version": version}
@@ -526,6 +626,11 @@ class Backend(QObject):
         """Stop sampling while no window is visible."""
         (self._shown.add if on else self._shown.discard)(window)
         (self._visible.set if self._shown else self._visible.clear)()
+        if not self._shown:
+            self._desk_timer.stop()
+        elif on:
+            self._poll_desk()
+            self._desk_timer.start()
 
     @Slot()
     def openMain(self):
@@ -594,4 +699,6 @@ class Backend(QObject):
     history = Property("QVariantMap", lambda self: self._history, notify=sensorsChanged)
     view = Property("QVariantMap", _view, notify=stateChanged)
     update = Property("QVariantMap", lambda self: self._update, notify=updateChanged)
+    desk = Property("QVariantMap", lambda self: self._desk, notify=deskChanged)
+    drives = Property("QVariantList", lambda self: self._drives, notify=drivesChanged)
     version = Property(str, lambda self: VERSION, constant=True)

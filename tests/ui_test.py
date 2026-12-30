@@ -40,6 +40,12 @@ hw.call = fake_call
 hw.write_low_limits = lambda *w: calls.append(("low", w))
 hw.write_low_curve = lambda points: calls.append(("fans", points))
 hw.on_usb_c = lambda: False
+import desktop  # noqa: E402
+DESK = {"brightness": 60, "volume": 30, "muted": False, "mic": 80, "micMuted": False, "wifi": True, "bluetooth": False, "touchpad": True}
+desktop.read = lambda: {**DESK, "airplane": not (DESK["wifi"] or DESK["bluetooth"])}
+for _key, _name in [("brightness", "brightness"), ("volume", "volume"), ("mic", "mic"), ("muted", "muted"), ("micMuted", "mic_muted"),
+                    ("wifi", "wifi"), ("bluetooth", "bluetooth"), ("touchpad", "touchpad")]:
+    setattr(desktop, "set_" + _name, lambda v, k=_key: (calls.append((k, v)), DESK.update({k: v})))
 VRAM = {"supported": True, "path": "", "active": 48, "next": 48, "installed": 64,
         "options": [{"index": 2, "gb": 2}, {"index": 3, "gb": 4}, {"index": 4, "gb": 8}, {"index": 5, "gb": 16}, {"index": 6, "gb": 32}]}
 real_vram_info = hw.vram_info
@@ -97,6 +103,38 @@ def click(x, y, ms=400):
     wait(ms)
 
 
+def find(item, text):
+    if item.isVisible() and item.property("text") == text and item.inherits("QQuickAbstractButton"):
+        return item
+    return next((f for f in (find(c, text) for c in item.childItems()) if f), None)
+
+
+def shows(item, text):
+    return item.isVisible() and (text in str(item.property("text")) or any(shows(c, text) for c in item.childItems()))
+
+
+def walk(item):
+    if item.isVisible():
+        yield item
+        for child in item.childItems():
+            yield from walk(child)
+
+
+def middle(item, part=0.5):
+    return item.mapToScene(QPointF(item.width() * part, item.height() / 2)).toPoint()
+
+
+def fly_tap(label):
+    """Click the flyout button whose accessible label, text or glyph matches."""
+    button = next(i for i in walk(fly.contentItem()) if i.inherits("QQuickAbstractButton") and label in (i.property("text"), i.property("label"), i.property("mode")))
+    if button.isEnabled():
+        click(middle(button).x(), middle(button).y())
+
+
+def sliders(window):
+    return [i for i in walk(window.contentItem()) if i.inherits("QQuickSlider")]
+
+
 win.show()
 wait(500)
 check("starting changes nothing", taken(b) == [])
@@ -108,10 +146,11 @@ info = b.systemInfo()
 check("system information is filled in", len(info) == 4 and all(v for _, rows in info for _, v in rows), info)
 QMetaObject.invokeMethod(fly, "toggle")
 wait(600)
-click(1414, 405)
+fly_tap("silent")
 check("Silent tile", STATE["profile"] == "z13-silent" and STATE["custom_profiles"]["z13-silent"]["tdp"]["pl1_spl"] == 35, taken(b))
 taken(b)
-click(1450, 606)
+heading = next(i for i in walk(fly.contentItem()) if i.property("text") == "Custom TDP")
+click(middle(heading).x(), middle(heading).y())
 got = taken(b)
 check("Custom card applies the saved limit", STATE["profile"] == "custom" and got[0][1]["pl1"] == "45", got)
 b._run(b._do_custom, 15, 15, 15)
@@ -131,12 +170,51 @@ check("every curve covers a cold chip", all(be.curve_to_wire(c).startswith("20:"
 b._run(b._do_custom, 200, 200, 200)
 got = taken(b)
 check("limits are clamped", got[0][1]["pl1"] == "80" and got[0][1]["force"], got)
+taken(b)
+desk = lambda: (b._desk_pool.submit(lambda: None).result(), wait(100), taken(b))[2]
+b._poll_desk()
+wait(200)
+for label, want in [("Wi-Fi", [("wifi", False)]), ("Wi-Fi", [("wifi", True)]), ("Bluetooth", [("bluetooth", True)]), ("Touchpad", [("touchpad", False)]),
+                    ("Touchpad", [("touchpad", True)]), ("Mic", [("micMuted", True)]), ("Mic", [("micMuted", False)])]:
+    fly_tap(label)
+    got = desk()
+    check(f"flyout {label} {'on' if want[0][1] else 'off'}", got == want, got)
+b.setSwitch("bluetooth", False)
+desk()
+fly_tap("Airplane")
+got = desk()
+check("airplane mode turns both radios off", got == [("wifi", False), ("bluetooth", False)] and b._desk["airplane"], got)
+fly_tap("Airplane")
+got = desk()
+check("  and brings back only Wi-Fi, which was on", got == [("wifi", True)] and not b._desk["airplane"], got)
+bars = sliders(fly)
+check("flyout sliders show the real levels", [round(s.property("value")) for s in bars[1:]] == [60, 30, 80], [s.property("value") for s in bars])
+for bar, key in zip(bars[1:], ("brightness", "volume", "mic")):
+    click(middle(bar).x(), middle(bar).y())
+    got = desk()
+    check(f"  dragging {key}", len(got) >= 1 and all(k == key for k, _ in got) and 45 <= got[-1][1] <= 57, got)
+DESK["volume"] = 12  # changed by a volume key, for example
+wait(700)
+b._poll_desk()
+wait(200)
+check("  a change made elsewhere shows up", round(sliders(fly)[2].property("value")) == 12)
+desk()
 click(400, 400)
 check("tapping outside closes the flyout", not fly.isVisible())
 if len(sys.argv) > 1:
     win.setProperty("page", 0)
     wait(400)
     win.grabWindow().save(sys.argv[1] + "/ui.png")
+
+win.setProperty("page", 0)
+wait(400)
+check("the dashboard has the sliders and no power modes", len(sliders(win)) == 3 and not shows(win.contentItem(), "Balanced"))
+win.setProperty("page", 1)
+wait(400)
+check("the Power page keeps the power modes", shows(win.contentItem(), "Balanced"))
+win.setProperty("page", 0)
+wait(400)
+
 
 def press(x, y, ms=400):
     QTest.mouseClick(win, Qt.LeftButton, Qt.NoModifier, QPoint(x, y))
@@ -145,16 +223,6 @@ def press(x, y, ms=400):
 
 win.setProperty("page", 4)
 wait(400)
-
-
-def find(item, text):
-    if item.isVisible() and item.property("text") == text and item.metaObject().indexOfSignal("clicked()") >= 0:
-        return item
-    return next((f for f in (find(c, text) for c in item.childItems()) if f), None)
-
-
-def shows(item, text):
-    return item.isVisible() and (text in str(item.property("text")) or any(shows(c, text) for c in item.childItems()))
 
 
 def tap(text):
@@ -233,6 +301,21 @@ def offline():
     raise OSError("offline")
 
 
+LSBLK = {"blockdevices": [
+    {"name": "zram0", "type": "disk", "size": 5e10, "mountpoints": ["[SWAP]"]},
+    {"name": "mmcblk9", "type": "disk", "size": 1023871549440, "tran": "mmc", "children": [{"name": "a", "mountpoints": ["/mnt/sd"], "fssize": 1000e9, "fsavail": 50e9}]},
+    {"name": "sda", "model": "Stick", "type": "disk", "size": 64e9, "tran": "usb", "children": [{"name": "b", "mountpoints": [None]}]},
+    {"name": "sdb", "model": "Empty reader", "type": "disk", "size": 0, "tran": "usb"},
+    {"name": "nvme0n1", "model": "Fast SSD", "type": "disk", "size": 1024e9, "tran": "nvme", "children": [
+        {"name": "c", "mountpoints": ["/boot"], "fssize": 4e9, "fsavail": 3e9},
+        {"name": "d", "mountpoints": [None], "children": [{"name": "crypt", "mountpoints": ["/home", "/"], "fssize": 1000e9, "fsavail": 400e9}]}]}]}
+with mock.patch.object(hw.subprocess, "run", lambda *a, **k: mock.Mock(stdout=__import__("json").dumps(LSBLK))):
+    got = hw.drives()
+check("drives, cards, encryption and unmounted drives", [(d["name"], d["kind"], d["size"], d["free"]) for d in got] == [
+    ("Fast SSD", "SSD", "1 TB", "400 GB"), ("SD card", "SD card", "1 TB", "50 GB"), ("Stick", "USB drive", "64 GB", "")], got)
+b._on_drives(got)
+wait(200)
+check("  are shown", all(shows(win.contentItem(), x) for x in ("Fast SSD", "400 GB free", "50 GB free", "Not mounted")))
 check("the version is shown", shows(win.contentItem(), "Z13 Command " + be.VERSION))
 newer = be.VERSION + ".1"
 for label, answer, text in [("a newer release is offered", lambda: newer, f"Version {newer} is available"),

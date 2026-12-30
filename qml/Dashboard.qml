@@ -38,7 +38,7 @@ ColumnLayout {
         Graph { values: tile.values; max: tile.max; Layout.fillWidth: true; height: 48 }
     }
 
-    ModeBar {}
+    Card { title: "Screen and sound"; Levels {} }
     RowLayout {
         spacing: 14
         Tile {
@@ -54,7 +54,7 @@ ColumnLayout {
             Stat { k: "Power"; val: s.gpuPower >= 0 ? page.n(s.gpuPower, 1) + " W" : "Not reported" }
         }
         Tile {
-            title: "Chip power"; value: s.power ?? 0; unit: "W"; values: page.h.power.slice(); max: 95
+            title: "Chip power"; note: ({ silent: "Silent", balanced: "Balanced", performance: "Performance", turbo: "Turbo", custom: "Custom" })[app.v.mode] ?? ""; value: s.power ?? 0; unit: "W"; values: page.h.power.slice(); max: 95
             Stat { k: "Limit"; val: (app.v.limitNow ?? 0) + " W" }
             Stat { k: "CPU fan"; val: page.n(s.fan1) + " RPM" }
             Stat { k: "GPU fan"; val: page.n(s.fan2) + " RPM" }

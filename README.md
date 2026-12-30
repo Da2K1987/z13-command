@@ -1,7 +1,8 @@
 # Z13 Command
 
 A control panel for the 2025 ASUS ROG Flow Z13 (GZ302) on Linux: power modes, fan curves,
-lighting, battery and live monitoring, with a quick controls flyout on the side button.
+lighting, brightness, sound, battery and live monitoring, with a quick controls flyout on the side
+button that also switches Wi-Fi, Bluetooth, airplane mode, the microphone and the touchpad.
 
 ![Dashboard](docs/dashboard.png)
 
@@ -89,11 +90,21 @@ password.
 - Sizes that would leave the system less than 8 GB are hidden.
 - To see the list on your tablet: `cat /sys/class/drm/card*/device/uma/carveout_options`
 
+## Desktop controls
+
+- Brightness uses Plasma, sound and microphone use PipeWire (`wpctl`), Wi-Fi uses NetworkManager
+  (`nmcli`), and Bluetooth uses BlueZ. A control is grayed out if its service is missing.
+- Airplane mode turns Wi-Fi and Bluetooth off, then brings back the ones that were on.
+- Plasma remembers a touchpad that is turned off, even after a restart. Turn it back on with the
+  touchscreen, or in System Settings.
+
 ## Development
 
 - `tests/ui_test.py`: clicks through the interface with a fake z13ctl. Safe anywhere.
 - `tests/hardware_test.py`: tests every control on a real Z13, then restores your settings.
   Loads the CPU for about a minute.
+- `tests/desktop_test.py`: changes brightness, sound, radios and the touchpad for real, then puts
+  them back. Wi-Fi and Bluetooth drop for a few seconds.
 - `tests/shots.py OUTDIR`: saves a picture of each page. Changes nothing.
 
 Settings are stored in `~/.config/z13-command/settings.json`.

@@ -63,10 +63,16 @@ Window {
         Cut { anchors.fill: parent; cut: 22; fill: Theme.bg; edge: Theme.line }
         Rectangle { x: 22; width: 90; height: 3; color: Theme.accent }
         MouseArea { anchors.fill: parent }
+        Flickable {
+        anchors { fill: parent; margins: 22; rightMargin: 0 }
+        contentHeight: col.implicitHeight; clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        interactive: contentHeight > height
+        ScrollBar.vertical: ScrollBar { policy: parent.interactive ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
         ColumnLayout {
             id: col
-            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 22 }
-            spacing: 16
+            width: parent.width - 22
+            spacing: 14
             RowLayout {
                 Heading { text: "Quick controls"; font.pixelSize: 20; Layout.fillWidth: true }
                 Step { glyph: "close"; Accessible.name: "Close"; onClicked: app.close() }
@@ -82,7 +88,7 @@ Window {
                 columns: 2; rowSpacing: 10; columnSpacing: 10
                 Repeater {
                     model: [["silent", "Silent"], ["balanced", "Balanced"], ["performance", "Performance"], ["turbo", "Turbo"]]
-                    ModeTile { required property var modelData; mode: modelData[0]; label: modelData[1]; watts: (app.v.watts?.[mode] ?? 0) + " W"; Layout.fillWidth: true; Layout.preferredWidth: 1; implicitHeight: 96 }
+                    ModeTile { required property var modelData; mode: modelData[0]; label: modelData[1]; watts: (app.v.watts?.[mode] ?? 0) + " W"; Layout.fillWidth: true; Layout.preferredWidth: 1; implicitHeight: 84 }
                 }
             }
             Item {
@@ -133,9 +139,30 @@ Window {
                     }
                 }
             }
+            Levels { wide: false }
+            GridLayout {
+                id: tiles
+                columns: 3; rowSpacing: 8; columnSpacing: 8
+                readonly property var d: backend.desk
+                component Switch: QuickTile {
+                    property string key
+                    property bool invert
+                    readonly property var state_: tiles.d[key]
+                    enabled: state_ !== undefined && state_ !== null
+                    on: enabled && state_ !== invert
+                    status: !enabled ? "Not found" : state_ ? "On" : "Off"
+                    onClicked: backend.setSwitch(key, !state_)
+                }
+                Switch { key: "wifi"; glyph: "wifi"; text: "Wi-Fi" }
+                Switch { key: "bluetooth"; glyph: "bluetooth"; text: "Bluetooth" }
+                Switch { key: "airplane"; glyph: "airplane"; text: "Airplane" }
+                Switch { key: "touchpad"; glyph: "touchpad"; text: "Touchpad" }
+                Switch { key: "micMuted"; glyph: state_ ? "micOff" : "mic"; text: "Mic"; invert: true; status: !enabled ? "Not found" : state_ ? "Muted" : "On" }
+                QuickTile { glyph: "keyboard"; text: "Keyboard"; status: "Show"; onClicked: if (backend.keyboardReady()) { app.close(); backend.showKeyboard() } else app.message = "The on-screen keyboard isn't set up. Install plasma-keyboard, then choose it in System Settings under Virtual Keyboard." }
+            }
             Label2 { visible: text !== ""; text: app.message; color: Theme.warn; font.pixelSize: 13; wrapMode: Text.Wrap; Layout.fillWidth: true }
-            Action { glyph: "keyboard"; text: "On-screen keyboard"; onClicked: if (backend.keyboardReady()) { app.close(); backend.showKeyboard() } else app.message = "The on-screen keyboard isn't set up. Install plasma-keyboard, then choose it in System Settings under Virtual Keyboard." }
             Action { glyph: "expand"; text: "Open full controls"; primary: true; onClicked: { app.close(); backend.openMain() } }
+        }
         }
     }
     Connections { target: backend; function onToast(text, bad) { app.message = bad ? text : "" } }

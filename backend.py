@@ -73,7 +73,7 @@ class Backend(QObject):
     def __init__(self, threads=True):
         super().__init__()
         self._path = os.path.join(CONFIG, "settings.json")
-        self._cfg = {"custom": [45, 45, 45], "low": False, "curves": {}}
+        self._cfg = {"custom": [45, 45, 45], "low": False, "lowCurve": [], "curves": {}}
         try:
             with open(self._path) as f:
                 self._cfg.update(json.load(f))
@@ -87,6 +87,7 @@ class Backend(QObject):
         self._own_action = 0.0
         self._resumed = 0.0
         self._reapply_pending = False
+        self._recheck_pending = False
         self._reader = hw.Sensors()
         self._pool = ThreadPoolExecutor(1)
         self._sampled.connect(self._on_sample)
@@ -219,6 +220,10 @@ class Backend(QObject):
             self._cfg["low"] = on
             self._save()
 
+    def _write_low(self):
+        hw.write_low_curve(self._cfg["lowCurve"])  # first, because it can reset the limits
+        hw.write_low_limits(*self._cfg["custom"])
+
     def _queue_reapply(self, delay):
         """Firmware changes arrive in bursts; one pending re-apply covers them all."""
         if self._cfg["low"] and not self._reapply_pending:
@@ -232,21 +237,33 @@ class Backend(QObject):
             return
         try:
             if hw.call("get-state")["state"].get("profile") == "quiet":
-                hw.write_low_limits(*self._cfg["custom"])
+                self._write_low()
         except (hw.DaemonError, OSError) as e:
             self.toast.emit(f"Couldn't restore the {self._cfg['custom'][0]} W limit: {e}", True)
 
     def _restore_low(self):
         if self._cfg["low"]:
             if hw.call("get-state")["state"].get("profile") == "quiet":
-                hw.write_low_limits(*self._cfg["custom"])
+                self._write_low()
             else:
                 self._set_low(False)
+
+    def _recheck(self):
+        self._recheck_pending = False
+        self._external_change()
 
     def _external_change(self):
         """Another tool changed the mode, so the low limit is no longer wanted."""
         now = time.monotonic()
-        if self._cfg["low"] and now - self._own_action > 3 and now - self._resumed > 30:
+        # Our own writes and a resume cause events too, so look again once those settle.
+        wait = max(self._own_action + 3, self._resumed + 30) - now
+        if self._cfg["low"] and wait > 0:
+            if not self._recheck_pending:
+                self._recheck_pending = True
+                timer = threading.Timer(wait + 0.2, lambda: self._pool.submit(self._recheck))
+                timer.daemon = True
+                timer.start()
+        elif self._cfg["low"]:
             try:
                 profile = hw.call("get-state")["state"].get("profile")
             except hw.DaemonError:
@@ -303,8 +320,8 @@ class Backend(QObject):
         pl3 = max(pl2, min(pl3, l["pl3"]["max"]))
         if pl1 < l["pl1"]["min"]:
             hw.call("profile", set="quiet")
-            hw.write_low_limits(pl1, pl2, pl3)
             self._cfg["custom"] = [pl1, pl2, pl3]
+            self._write_low()
             self._cfg["low"] = True
             self._save()
             return
@@ -333,18 +350,34 @@ class Backend(QObject):
         self._run(do)
 
     # --- fans -------------------------------------------------------------------
+    def _set_low_curve(self, points):
+        self._cfg["lowCurve"] = points
+        self._save()
+        self._write_low()
+
+    @staticmethod
+    def _call_fans(cmd, **fields):
+        try:
+            hw.call(cmd, **fields)
+        except hw.DaemonError as e:
+            if "above 75W" not in str(e):
+                raise
+            raise hw.DaemonError("Above 75 W the fans must run at 50% or more, rising to 100% at 80 °C. "
+                                 "Choose Full speed, or lower the power limit first") from e
+
     def _do_curve(self, points):
+        if self._cfg["low"]:
+            self._set_low_curve(points)
+            self.toast.emit("Fan curve applied", False)
+            return
         state = hw.call("get-state")["state"]
         profile = state.get("profile")
         target = profile if profile in BY_PROFILE else "custom"
-        wire = curve_to_wire(points)
         if target == "custom" and not (state.get("custom_profiles", {}).get("custom") or {}).get("tdp"):
             l = state["tdp_limits"]
             self._send_tdp("custom", *(max(w, l[k]["min"]) for w, k in zip(self._cfg["custom"], ("pl1", "pl2", "pl3"))))
-        hw.call("fancurve", set=wire, profile=target)
-        if self._cfg["low"]:
-            self.toast.emit("Saved. It takes effect in Custom at 28 W and above; lower limits use the Silent fans", False)
-        elif profile != target:
+        self._call_fans("fancurve", set=curve_to_wire(points), profile=target)
+        if profile != target:
             self._do_custom(*self._cfg["custom"])
             self.toast.emit("Fan curve applied; switched to Custom mode", False)
         else:
@@ -357,8 +390,10 @@ class Backend(QObject):
     @Slot()
     def resetCurve(self):
         def do():
+            if self._cfg["low"]:
+                return self._set_low_curve([])
             profile = hw.call("get-state")["state"].get("profile")
-            hw.call("fancurve-reset", profile=profile if profile in BY_PROFILE else "custom")
+            self._call_fans("fancurve-reset", profile=profile if profile in BY_PROFILE else "custom")
         self._run(do, done="Fans are back on automatic")
 
     @Slot(str, "QVariantList")
@@ -497,7 +532,8 @@ class Backend(QObject):
             "pl2Min": limits.get("pl2", {}).get("min", 32), "pl3Min": limits.get("pl3", {}).get("min", 45),
             "pl2Max": limits.get("pl2", {}).get("max", 92), "pl3Max": limits.get("pl3", {}).get("max", 93),
             "curveMode": mode if mode in MODES else "custom",
-            "curve": [[p["temp"], round(p["pwm"] * 100 / 255)] for p in curve["points"]] if curve else [],
+            "curve": self._cfg["lowCurve"] if self._cfg["low"] else
+                     [[p["temp"], round(p["pwm"] * 100 / 255)] for p in curve["points"]] if curve else [],
             "curves": [{"name": n, "points": p, "own": False} for n, p in BUILTIN_CURVES.items()] +
                       [{"name": n, "points": p, "own": True} for n, p in self._cfg["curves"].items()],
             "lighting": {d: (st.get("devices") or {}).get(d, light) for d in ("keyboard", "lightbar")},

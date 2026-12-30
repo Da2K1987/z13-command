@@ -68,6 +68,27 @@ def write_low_limits(pl1, pl2, pl3):
             f.write(str(watts))
 
 
+def write_low_curve(points):
+    """Set both fans' curve ([temperature, fan %] x 8) directly; no points means automatic.
+
+    The daemon only applies curves together with its own power limits. Any firmware
+    profile write turns the curve off, so this has to be repeated after one.
+    """
+    call("tdp-get")  # same stall check as write_low_limits
+    fan = hwmon("asus_custom_fan_curve")
+    if not fan:
+        raise DaemonError("This kernel exposes no fan curve controls")
+    values = [(f"pwm{n}_auto_point{i}_{k}", v) for n in (1, 2) for i, (t, p) in enumerate(points, 1)
+              for k, v in (("temp", t), ("pwm", round(p * 255 / 100)))]
+    for n in (1, 2):
+        # Going back to automatic also resets the power limits, so only do it when needed.
+        if points or read(f"{fan}/pwm{n}_enable") == "1":
+            values.append((f"pwm{n}_enable", 1 if points else 2))
+    for name, value in values:
+        with open(f"{fan}/{name}", "w") as f:
+            f.write(str(value))
+
+
 def read(path, default=None):
     try:
         with open(path) as f:

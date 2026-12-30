@@ -42,21 +42,33 @@ def watts():
 
 
 start = state()
-base = hw.read("/sys/firmware/acpi/platform_profile")
 first, bat = start["profile"], int(hw.call("batterylimit-get")["value"])
-load = [subprocess.Popen(["timeout", "75", "sha256sum", "/dev/zero"]) for _ in range(os.cpu_count())]
+base = hw.read("/sys/firmware/acpi/platform_profile")
+if base not in be.FIRMWARE_WATTS:  # reads "custom" when the drivers disagree
+    base = first if first in be.FIRMWARE_WATTS else "balanced"
+load = [subprocess.Popen(["timeout", "95", "sha256sum", "/dev/zero"]) for _ in range(os.cpu_count())]
 try:
     run(b._do_custom, 15, 15, 15); time.sleep(3)
     w = watts(); check("15 W limit", b._mode() == "custom" and 12 < w < 18, f"{w:.1f} W")
     prof = next(p for p in glob.glob("/sys/class/platform-profile/*/profile") if os.access(p, os.W_OK))
     open(prof, "w").write("quiet"); time.sleep(5)
     w = watts(); check("15 W survives a firmware reset", 12 < w < 18, f"{w:.1f} W")
+    run(b._do_curve, be.BUILTIN_CURVES["Full speed"]); time.sleep(8)
+    rpm = lambda: [hw.num(hw.hwmon("asus") + f"/fan{n}_input") for n in (1, 2)]
+    w, before = watts(), rpm()
+    check("fan curve works at 15 W", min(before) > 1500 and 12 < w < 18, f"{before} RPM, {w:.1f} W")
+    open(prof, "w").write("quiet"); time.sleep(5)
+    w = watts(); check("  and survives a firmware reset", hw.read(fan + "/pwm1_enable") == "1" and min(rpm()) > 4000 and 12 < w < 18, f"{rpm()} RPM, {w:.1f} W")
+    b.resetCurve(); b._pool.submit(lambda: None).result(30); time.sleep(4)
+    w = watts(); check("  and goes back to automatic", hw.read(fan + "/pwm1_enable") == "2" and 12 < w < 18, f"{rpm()} RPM, {w:.1f} W")
+    run(b._do_curve, be.BUILTIN_CURVES["Full speed"])
     subprocess.run(["z13ctl", "profile", "--set", "balanced"], capture_output=True)
     t = time.monotonic()
     while b._cfg["low"] and time.monotonic() - t < 8:
         time.sleep(.1)
     took = time.monotonic() - t; time.sleep(2)
     w = watts(); check("another tool can take over", not b._cfg["low"] and b._cfg["custom"][0] == 15 and w > 35, f"{w:.1f} W, noticed after {took:.1f} s, low={b._cfg['low']}, saved={b._cfg['custom']}")
+    check("  and the 15 W fan curve doesn't follow", hw.read(fan + "/pwm1_enable") == "2")
     run(b._do_custom, 35, 50, 60); time.sleep(5)
     check("35/50/60 W custom", limits() == [35, 50, 60] and state()["profile"] == "custom", str(limits()))
     w = watts(); check("boost stays within its limit", w < 61, f"{w:.1f} W")

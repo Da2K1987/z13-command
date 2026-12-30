@@ -38,6 +38,7 @@ def fake_call(cmd, **k):
 
 hw.call = fake_call
 hw.write_low_limits = lambda *w: calls.append(("low", w))
+hw.write_low_curve = lambda points: calls.append(("fans", points))
 hw.on_usb_c = lambda: False
 VRAM = {"supported": True, "path": "", "active": 48, "next": 48, "installed": 64,
         "options": [{"index": 2, "gb": 2}, {"index": 3, "gb": 4}, {"index": 4, "gb": 8}, {"index": 5, "gb": 16}, {"index": 6, "gb": 32}]}
@@ -116,6 +117,16 @@ check("Custom card applies the saved limit", STATE["profile"] == "custom" and go
 b._run(b._do_custom, 15, 15, 15)
 got = taken(b)
 check("15 W uses the low-power path", ("low", (15, 15, 15)) in got and STATE["profile"] == "quiet" and b._mode() == "custom", got)
+full = be.BUILTIN_CURVES["Full speed"]
+b.applyCurve(full)
+got = taken(b)
+check("a fan curve reaches the fans below 28 W", got == [("fans", full), ("low", (15, 15, 15))] and b._view()["curve"] == full, got)
+b._reapply_low(0)
+got = taken(b)
+check("  and is restored with the limit after sleep", got == [("fans", full), ("low", (15, 15, 15))], got)
+b.resetCurve()
+got = taken(b)
+check("  and can go back to automatic", got == [("fans", []), ("low", (15, 15, 15))] and b._view()["curve"] == [], got)
 b._run(b._do_custom, 200, 200, 200)
 got = taken(b)
 check("limits are clamped", got[0][1]["pl1"] == "80" and got[0][1]["force"], got)

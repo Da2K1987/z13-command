@@ -55,7 +55,8 @@ to keep it available. If z13gui is installed it opens on the same button; stop i
 - Turbo is lower on USB-C because 60 W drained the battery on a 90 W dock.
 - z13ctl can't go below 28 W, because the kernel's `asus-armoury` interface refuses it. For lower
   limits this app writes the older interface itself, and restores the limit after a charger
-  change or resume. It has to stay running, and fans follow the Silent curve.
+  change or resume, so it has to stay running. Custom below 28 W has its own fan curve; with
+  automatic fans it follows the Silent curve, which stops the fans while the chip is cool.
 - Above 75 W, z13ctl holds the fans at 50% or higher.
 - With boosts above the sustained limit, long loads settle between the two.
 

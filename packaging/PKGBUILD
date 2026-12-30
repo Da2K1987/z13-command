@@ -1,7 +1,7 @@
 # Set _owner to the GitHub account that hosts the repository, then run updpkgsums.
 _owner=Da2K1987
 pkgname=z13-command
-pkgver=1.0.0
+pkgver=1.0.1
 pkgrel=1
 pkgdesc="Control panel for the 2025 ASUS ROG Flow Z13: power, fans, lighting and monitoring"
 arch=(any)

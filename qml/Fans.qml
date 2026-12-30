@@ -7,15 +7,16 @@ ColumnLayout {
     spacing: 14
     property var points: [[48, 1], [53, 9], [57, 12], [60, 17], [65, 27], [70, 35], [76, 45], [88, 80]]
     property string picked: ""
-    readonly property string modeName: ({ silent: "Silent", balanced: "Balanced", performance: "Performance", turbo: "Turbo" })[app.v.curveMode] ?? "Custom"
+    readonly property string modeName: ({ silent: "Silent", balanced: "Balanced", performance: "Performance", turbo: "Turbo" })[app.v.curveMode] ?? (app.v.low ? "Custom below " + app.v.pl1Min + " W" : "Custom")
     readonly property bool active: (app.v.curve ?? []).length === 8
     readonly property string saved: JSON.stringify(app.v.curve ?? [])
+    readonly property bool stopped: !active && backend.sensors.fan1 === 0 && backend.sensors.fan2 === 0 && backend.sensors.cpuTemp < 60
     readonly property bool hot: points.some(p => p[0] >= 85 && p[1] < 50) || points[7][1] < 50
     onSavedChanged: if (active) { points = app.v.curve; picked = "" }
     function use(p) { points = JSON.parse(JSON.stringify(p)) }
 
     Card {
-        title: "Fan profiles"; note: page.active ? "Custom curve set for " + page.modeName + " mode" : "Fans are automatic"
+        title: "Fan profiles"; note: page.active ? "Your curve is on for " + page.modeName : "Fans are automatic"
         Flow {
             Layout.fillWidth: true; spacing: 8
             Repeater {
@@ -62,7 +63,7 @@ ColumnLayout {
         }
         Label2 {
             Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.muted; font.pixelSize: 13
-            text: "Each mode keeps its own fan curve. Apply sets the curve for " + page.modeName + " mode."
+            text: (page.stopped ? "The fans are stopped because the chip is cool. They start on their own as it warms up.\n" : "") + "Each mode keeps its own fan curve. Apply sets the curve for " + page.modeName + "."
         }
     }
 }

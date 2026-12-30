@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 from backend import Backend
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 INSTANCE = f"z13-command-{os.getuid()}"
 
 

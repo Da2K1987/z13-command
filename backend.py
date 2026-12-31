@@ -16,7 +16,7 @@ import desktop
 import hardware as hw
 import sensors
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 UI_SIZES = (75, 90, 100, 110, 125, 150, 175, 200)  # %, on top of the system's own scaling
 CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "z13-command")
 AUTOSTART = os.path.join(os.path.dirname(CONFIG), "autostart", "z13-command.desktop")
@@ -30,6 +30,7 @@ MODES = {
     "turbo": ("z13-turbo", "performance", (60, 60, 80)),
 }
 TURBO_USB_C = (50, 50, 65)  # 60 W drained the battery on a 90 W dock; 45 W charged it
+FLOOR_WATTS = 75  # above this z13ctl keeps the fans at 50% or more, rising to 100% at 80 °C
 BY_PROFILE = {p: m for m, (p, _, _) in MODES.items()}
 FIRMWARE_WATTS = {"quiet": 40, "balanced": 52, "performance": 70}
 # Points are [temperature °C, fan %].
@@ -425,7 +426,7 @@ class Backend(QObject):
 
     @staticmethod
     def _send_tdp(profile, pl1, pl2, pl3):
-        hw.call("tdp", set=str(pl1), pl1=str(pl1), pl2=str(pl2), pl3=str(pl3), force=pl1 > 75, profile=profile)
+        hw.call("tdp", set=str(pl1), pl1=str(pl1), pl2=str(pl2), pl3=str(pl3), force=pl1 > FLOOR_WATTS, profile=profile)
 
     def _do_mode(self, mode):
         if mode == "custom":
@@ -448,13 +449,18 @@ class Backend(QObject):
             self._cfg["low"] = True
             self._save()
             return
-        self._send_tdp("custom", pl1, pl2, pl3)
+        live = hw.call("get-state")["state"].get("profile") == "custom"
+        # The daemon raises a slow fan curve to its minimum only while the profile is in use.
+        late = pl1 > FLOOR_WATTS and not live
+        self._send_tdp("custom", FLOOR_WATTS if late else pl1, pl2, pl3)
         self._cfg["custom"] = [pl1, pl2, pl3]
         self._cfg["low"] = False
         self._save()
-        if hw.call("get-state")["state"].get("profile") != "custom":
+        if not live:
             hw.call("profile", set="balanced" if pl1 < 60 else "performance")
             hw.call("profile", set="custom")
+        if late:
+            self._send_tdp("custom", pl1, pl2, pl3)
 
     @Slot(str)
     def setMode(self, mode):
@@ -478,15 +484,23 @@ class Backend(QObject):
         self._save()
         self._write_low()
 
-    @staticmethod
-    def _call_fans(cmd, **fields):
+    def _call_fans(self, cmd, state, profile, **fields):
+        """Change a mode's fan curve.
+
+        Above FLOOR_WATTS the daemon refuses curves that go under its minimum fan speed, but it
+        raises an already saved one to that minimum by itself. So save the curve at a lower
+        limit first. It also comes back as drawn when the limit is lowered.
+        """
+        tdp = (state.get("custom_profiles", {}).get(profile) or {}).get("tdp") or {}
+        if tdp.get("pl1_spl", 0) <= FLOOR_WATTS:
+            hw.call(cmd, profile=profile, **fields)
+            return
+        self._send_tdp(profile, FLOOR_WATTS, tdp["pl2_sppt"], tdp["fppt"])
         try:
-            hw.call(cmd, **fields)
-        except hw.DaemonError as e:
-            if "above 75W" not in str(e):
-                raise
-            raise hw.DaemonError("Above 75 W the fans must run at 50% or more, rising to 100% at 80 °C. "
-                                 "Choose Full speed, or lower the power limit first") from e
+            hw.call(cmd, profile=profile, **fields)
+        finally:
+            if state.get("profile") == profile:
+                self._send_tdp(profile, tdp["pl1_spl"], tdp["pl2_sppt"], tdp["fppt"])
 
     def _do_curve(self, points):
         if self._cfg["low"]:
@@ -499,7 +513,7 @@ class Backend(QObject):
         if target == "custom" and not (state.get("custom_profiles", {}).get("custom") or {}).get("tdp"):
             l = state["tdp_limits"]
             self._send_tdp("custom", *(max(w, l[k]["min"]) for w, k in zip(self._cfg["custom"], ("pl1", "pl2", "pl3"))))
-        self._call_fans("fancurve", set=curve_to_wire(points), profile=target)
+        self._call_fans("fancurve", state, target, set=curve_to_wire(points))
         if profile != target:
             self._do_custom(*self._cfg["custom"])
             self.toast.emit("Fan curve applied; switched to Custom mode", False)
@@ -515,8 +529,8 @@ class Backend(QObject):
         def do():
             if self._cfg["low"]:
                 return self._set_low_curve([])
-            profile = hw.call("get-state")["state"].get("profile")
-            self._call_fans("fancurve-reset", profile=profile if profile in BY_PROFILE else "custom")
+            state = hw.call("get-state")["state"]
+            self._call_fans("fancurve-reset", state, state["profile"] if state.get("profile") in BY_PROFILE else "custom")
         self._run(do, done="Fans are back on automatic")
 
     @Slot(str, "QVariantList")
@@ -786,6 +800,7 @@ class Backend(QObject):
             "pl1Max": limits.get("pl1", {}).get("max", 80), "pl1Min": limits.get("pl1", {}).get("min", 28),
             "pl2Min": limits.get("pl2", {}).get("min", 32), "pl3Min": limits.get("pl3", {}).get("min", 45),
             "pl2Max": limits.get("pl2", {}).get("max", 92), "pl3Max": limits.get("pl3", {}).get("max", 93),
+            "fanFloor": not self._cfg["low"] and ((profiles.get(target) or {}).get("tdp") or {}).get("pl1_spl", 0) > FLOOR_WATTS,
             "curveMode": mode if mode in MODES else "custom",
             "curve": from_left(self._cfg["lowCurve"] if self._cfg["low"] else
                                [[p["temp"], round(p["pwm"] * 100 / 255)] for p in curve["points"]] if curve else []),

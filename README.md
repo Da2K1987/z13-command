@@ -85,7 +85,8 @@ For the Arch package, run `git pull`, then `makepkg -si` in `packaging` again.
 - A fan curve of your own keeps the fans turning at about 3,400 RPM even at 0%. Only automatic
   fans can stop. The curve's first point covers every lower temperature, because the fan
   controller otherwise holds whatever speed the fans had.
-- Above 75 W, z13ctl holds the fans at 50% or higher.
+- Above 75 W, z13ctl keeps the fans at 50% or more, rising to 100% at 80 °C. A slower fan curve is
+  raised to that, and applies as drawn again at 75 W or less.
 - With boosts above the sustained limit, long loads settle between the two.
 
 ## Video memory

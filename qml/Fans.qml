@@ -16,7 +16,7 @@ ColumnLayout {
     function use(p) { points = JSON.parse(JSON.stringify(p)) }
 
     Card {
-        title: "Fan profiles"; note: page.active ? "Your curve is on for " + page.modeName : "Fans are automatic"
+        title: "Fan profiles"; note: page.active ? "Your curve is on for " + page.modeName : app.v.fanFloor ? "Fans run at 50% or more" : "Fans are automatic"
         Flow {
             Layout.fillWidth: true; spacing: 8
             Repeater {
@@ -31,8 +31,9 @@ ColumnLayout {
             onEdited: p => { page.points = p; page.picked = "" }
         }
         Label2 {
-            Layout.fillWidth: true; wrapMode: Text.Wrap; font.pixelSize: 13; color: page.hot ? Theme.warn : Theme.muted
-            text: page.hot ? "This curve keeps fans slow at high temperatures. The chip will run hot and slow itself down."
+            Layout.fillWidth: true; wrapMode: Text.Wrap; font.pixelSize: 13; color: page.hot || app.v.fanFloor ? Theme.warn : Theme.muted
+            text: app.v.fanFloor ? "Above 75 W, the fans run at 50% or more, rising to 100% at 80 °C, even where this curve is lower. The curve applies as drawn at 75 W or less."
+                : page.hot ? "This curve keeps fans slow at high temperatures. The chip will run hot and slow itself down."
                            : "Drag the points to shape the curve. Both fans follow it. The dashed line is the CPU temperature now."
         }
         GridLayout {

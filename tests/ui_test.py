@@ -26,6 +26,20 @@ def fake_call(cmd, **k):
         return {"ok": True, "state": copy.deepcopy(STATE)}
     if cmd in VALUES:
         return {"ok": True, "value": VALUES[cmd]}
+    # Like the real one, refuse a slow curve together with a high limit unless the profile is in use.
+    saved = STATE["custom_profiles"].get(k.get("profile")) or {}
+    slow = lambda points: any(p["pwm"] < 127 for p in points)
+    if cmd == "fancurve":
+        points = [dict(zip(("temp", "pwm"), map(int, p.split(":")))) for p in k["set"].split(",")]
+        if (saved.get("tdp") or {}).get("pl1_spl", 0) > 75 and slow(points):
+            raise hw.DaemonError("fancurve: below the minimum")
+        STATE["custom_profiles"].setdefault(k["profile"], {"name": k["profile"]})["fan_curve"] = {"mode": 1, "points": points}
+    elif cmd == "fancurve-reset":
+        if (saved.get("tdp") or {}).get("pl1_spl", 0) > 75:
+            raise hw.DaemonError("fancurve-reset: lower the limit first")
+        saved.pop("fan_curve", None)
+    elif cmd == "tdp" and int(k["pl1"]) > 75 and k["profile"] != STATE["profile"] and slow((saved.get("fan_curve") or {}).get("points", [])):
+        raise hw.DaemonError("tdp: curve below the minimum")
     calls.append((cmd, k))
     if cmd == "profile":
         STATE["profile"] = k["set"]
@@ -170,7 +184,22 @@ check("  and can go back to automatic", got == [("fans", []), ("low", (15, 15, 1
 check("every curve covers a cold chip", all(be.curve_to_wire(c).startswith("20:") for c in [*be.BUILTIN_CURVES.values(), [[48, 5]] + full[1:]]))
 b._run(b._do_custom, 200, 200, 200)
 got = taken(b)
-check("limits are clamped", got[0][1]["pl1"] == "80" and got[0][1]["force"], got)
+sent = [k for c, k in got if c == "tdp"]
+check("limits are clamped", sent[-1]["pl1"] == "80" and sent[-1]["force"], got)
+own = lambda: STATE["custom_profiles"]["custom"]
+b.applyCurve(full)
+b.applyCurve(be.BUILTIN_CURVES["Standard"])
+got = taken(b)
+check("Standard replaces Full speed at 80 W", own()["fan_curve"]["points"][0] == {"temp": 20, "pwm": 3} and own()["tdp"]["pl1_spl"] == 80 and b._view()["fanFloor"], (got, own()))
+b.setMode("balanced")
+taken(b)
+check("  other modes have no minimum", not b._view()["fanFloor"])
+b.setMode("custom")
+got = taken(b)
+check("  80 W with that curve can be chosen again", STATE["profile"] == "custom" and own()["tdp"]["pl1_spl"] == 80, got)
+b.resetCurve()
+got = taken(b)
+check("  and automatic fans work at 80 W", "fan_curve" not in own() and own()["tdp"]["pl1_spl"] == 80, got)
 taken(b)
 desk = lambda: (b._desk_pool.submit(lambda: None).result(), wait(100), taken(b))[2]
 b._poll_desk()

@@ -100,6 +100,16 @@ try:
         run(b._do_mode, m); time.sleep(5); w = watts()
         check(m, state()["profile"] == profile and limits() == list(be.mode_watts(m)) and b._mode() == m
               and hw.read("/sys/firmware/acpi/platform_profile") == under and abs(w - be.mode_watts(m)[0]) < 5, f"{w:.1f} W, {limits()}")
+    # Above 75 W the daemon has a minimum fan speed. Choosing another curve must still work.
+    first_pwm = lambda: hw.num(fan + "/pwm1_auto_point1_pwm")
+    run(b._do_custom, 80, 80, 80); run(b._do_curve, be.BUILTIN_CURVES["Full speed"]); time.sleep(1); fast = first_pwm()
+    run(b._do_curve, be.BUILTIN_CURVES["Standard"]); time.sleep(3); slow = first_pwm()
+    check("Standard replaces Full speed at 80 W", fast == 255 and slow == 127 and limits()[0] == 80, f"{fast} -> {slow}, {limits()}")
+    run(b._do_mode, "balanced"); run(b._do_custom, 80, 80, 80); time.sleep(3)
+    check("  and 80 W can be chosen again with it", first_pwm() == 127 and limits()[0] == 80, f"{first_pwm()}, {limits()}")
+    run(b._do_custom, 45, 45, 65); time.sleep(3)
+    check("  at 45 W the curve applies as drawn", first_pwm() == 3 and hw.num(fan + "/pwm1_enable") == 1, str(first_pwm()))
+    run(lambda: hw.call("fancurve-reset", profile="custom")); run(b._do_mode, "turbo"); time.sleep(1)
     run(b._do_curve, be.BUILTIN_CURVES["Cool"])
     check("fan curve belongs to turbo", state()["profile"] == "z13-turbo" and "fan_curve" in state()["custom_profiles"]["z13-turbo"])
     run(lambda: hw.call("fancurve-reset", profile="z13-turbo"))
@@ -109,10 +119,15 @@ finally:
     run(lambda: hw.call("profile", set=base))
     for name, p in start.get("custom_profiles", {}).items():
         t, c = p.get("tdp"), p.get("fan_curve")
+        high = t and t["pl1_spl"] > be.FLOOR_WATTS
         if t:
-            run(b._send_tdp, name, t["pl1_spl"], t["pl2_sppt"], t["fppt"])
+            run(b._send_tdp, name, min(t["pl1_spl"], be.FLOOR_WATTS), t["pl2_sppt"], t["fppt"])
         if c:
             run(lambda: hw.call("fancurve", profile=name, set=",".join(f"{q['temp']}:{q['pwm']}" for q in c["points"])))
+        if high:  # a slow curve is only accepted with this limit while the profile is in use
+            run(lambda: hw.call("profile", set=name))
+            run(b._send_tdp, name, t["pl1_spl"], t["pl2_sppt"], t["fppt"])
+            run(lambda: hw.call("profile", set=base))
     if first != base:
         run(lambda: hw.call("profile", set=first))
 b.setBatteryLimit(bat)

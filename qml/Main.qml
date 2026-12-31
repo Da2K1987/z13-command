@@ -7,7 +7,8 @@ ApplicationWindow {
     property var v: backend.view
     property bool ready: v.ready ?? false
     property int page: 0
-    readonly property var pages: ["Dashboard", "Power", "Fans", "Lighting", "Memory", "Device"]
+    property var folded: ({})  // components closed on the Sensors page
+    readonly property var pages: ["Dashboard", "Power", "Fans", "Lighting", "Memory", "Device", "Sensors"]
     // Interface size, reduced when the window is too narrow for it. Pages lay out in ui's
     // unscaled width, so a larger size simply leaves them less room.
     readonly property real zoom: Math.max(0.5, Math.min(backend.uiSize / 100, width / 540))
@@ -27,6 +28,27 @@ ApplicationWindow {
     color: Theme.bg
     onVisibleChanged: backend.setVisible("main", visible)
 
+    component NavButton: AbstractButton {
+        id: nav
+        required property int index
+        required property string modelData
+        readonly property bool on: app.page === index
+        Layout.fillWidth: true; implicitHeight: side.short_ ? Math.max(30, Math.min(70, (ui.height - 40) / app.pages.length)) : 70
+        Accessible.name: modelData
+        onClicked: app.page = index
+        background: Rectangle {
+            color: nav.on ? Theme.raised : nav.hovered ? Theme.panel : "transparent"; border.width: nav.visualFocus ? 2 : 0; border.color: Theme.text
+            Rectangle { visible: nav.on; width: 3; height: parent.height; color: Theme.accent }
+        }
+        contentItem: Item {
+            Column {
+                anchors.centerIn: parent; spacing: 5
+                Icon { name: nav.modelData.toLowerCase(); color: nav.on ? Theme.accentBright : Theme.muted; anchors.horizontalCenter: parent.horizontalCenter }
+                Label2 { text: nav.modelData; visible: nav.height >= 50; font.pixelSize: 12; color: nav.on ? Theme.text : Theme.muted; anchors.horizontalCenter: parent.horizontalCenter }
+            }
+        }
+    }
+
     Item {
     id: ui
     width: app.width / app.zoom; height: app.height / app.zoom
@@ -44,30 +66,9 @@ ApplicationWindow {
                 anchors { fill: parent; topMargin: short_ ? 8 : 20; bottomMargin: short_ ? 8 : 16 }
                 spacing: 4
                 Heading { text: "Z13"; font.pixelSize: 26; font.italic: true; color: Theme.accentBright; Layout.alignment: Qt.AlignHCenter; Layout.bottomMargin: 14; visible: !side.short_ }
-                Repeater {
-                    model: app.pages
-                    AbstractButton {
-                        id: nav
-                        required property int index
-                        required property string modelData
-                        readonly property bool on: app.page === index
-                        Layout.fillWidth: true; implicitHeight: side.short_ ? Math.max(30, Math.min(70, (ui.height - 40) / 6)) : 70
-                        Accessible.name: modelData
-                        onClicked: app.page = index
-                        background: Rectangle {
-                            color: nav.on ? Theme.raised : nav.hovered ? Theme.panel : "transparent"; border.width: nav.visualFocus ? 2 : 0; border.color: Theme.text
-                            Rectangle { visible: nav.on; width: 3; height: parent.height; color: Theme.accent }
-                        }
-                        contentItem: Item {
-                            Column {
-                                anchors.centerIn: parent; spacing: 5
-                                Icon { name: nav.modelData.toLowerCase(); color: nav.on ? Theme.accentBright : Theme.muted; anchors.horizontalCenter: parent.horizontalCenter }
-                                Label2 { text: nav.modelData; visible: nav.height >= 50; font.pixelSize: 12; color: nav.on ? Theme.text : Theme.muted; anchors.horizontalCenter: parent.horizontalCenter }
-                            }
-                        }
-                    }
-                }
+                Repeater { model: app.pages.slice(0, -1); NavButton {} }
                 Item { Layout.fillHeight: true }
+                NavButton { index: app.pages.length - 1; modelData: app.pages[index] }
                 Label2 { text: app.v.onAC ? "Plugged in" : "On battery"; color: Theme.muted; font.pixelSize: 12; Layout.alignment: Qt.AlignHCenter; visible: app.ready && !side.short_ }
             }
         }

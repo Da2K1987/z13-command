@@ -6,7 +6,7 @@ cd "$(dirname "$(readlink -f "$0")")"
 
 copy_files() { # root, value for Exec=
     install -d "$1/lib/z13-command/qml"
-    install -m644 backend.py desktop.py hardware.py icon.svg "$1/lib/z13-command/"
+    install -m644 backend.py desktop.py hardware.py sensors.py icon.svg "$1/lib/z13-command/"
     install -m755 main.py "$1/lib/z13-command/"
     install -m644 qml/*.qml qml/qmldir "$1/lib/z13-command/qml/"
     install -d "$1/bin"

@@ -14,6 +14,7 @@ Item {
         lighting: "M9 18h6 M10 21h4 M9.5 16c0 -1 -.4 -1.6 -1 -2.1a6 6 0 1 1 7 0c-.6 .5 -1 1.1 -1 2.1z",
         memory: "M7 7h10v10h-10z M10 7v-3 M14 7v-3 M10 20v-3 M14 20v-3 M7 10h-3 M7 14h-3 M20 10h-3 M20 14h-3",
         device: "M4 5h16v11h-16z M2 20h20",
+        sensors: "M3 12h4l2.5 -7l5 14l2.5 -7h4",
         silent: "M20 14a8 8 0 1 1 -10 -10a6.5 6.5 0 0 0 10 10z",
         balanced: "M12 4v16 M7 20h10 M5 7h14 M5 7l-3 6a3 3 0 0 0 6 0z M19 7l-3 6a3 3 0 0 0 6 0z",
         performance: "M5 19a9 9 0 1 1 14 0 M12 14l4 -5",

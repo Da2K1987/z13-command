@@ -8,12 +8,13 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import Property, QAbstractListModel, QObject, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtDBus import QDBusConnection, QDBusInterface
 from PySide6.QtGui import QDesktopServices, QOffscreenSurface, QOpenGLContext
 
 import desktop
 import hardware as hw
+import sensors
 
 VERSION = "1.3.0"
 UI_SIZES = (75, 90, 100, 110, 125, 150, 175, 200)  # %, on top of the system's own scaling
@@ -69,8 +70,45 @@ def launcher():
     return shutil.which("z13-command") or os.path.join(os.path.dirname(os.path.realpath(__file__)), "main.py")
 
 
+class Readings(QAbstractListModel):
+    """One component's rows on the Sensors page. Only values that changed are sent to the page."""
+    ROLES = ("name", "now", "low", "high", "mean")
+
+    def __init__(self, rows, parent=None):
+        super().__init__(parent)
+        self._rows = self._text(rows)
+
+    @staticmethod
+    def _text(rows):
+        return [(name, *(sensors.text(v, unit) for v in values)) for name, *values, unit in rows]
+
+    def rowCount(self, parent=None):
+        return 0 if parent and parent.isValid() else len(self._rows)
+
+    def roleNames(self):
+        return {Qt.ItemDataRole.UserRole + i: r.encode() for i, r in enumerate(self.ROLES)}
+
+    def data(self, index, role=0):
+        i = role - Qt.ItemDataRole.UserRole
+        return self._rows[index.row()][i] if index.isValid() and 0 <= i < len(self.ROLES) else None
+
+    def show(self, rows):
+        new, old = self._text(rows), self._rows
+        if [r[0] for r in new] != [r[0] for r in old]:
+            self.beginResetModel()
+            self._rows = new
+            self.endResetModel()
+            return
+        self._rows = new
+        for i, (a, b) in enumerate(zip(old, new)):
+            if a != b:
+                self.dataChanged.emit(self.index(i), self.index(i))
+
+
 class Backend(QObject):
     sensorsChanged = Signal()
+    readingsChanged = Signal()
+    _readingsRead = Signal(object, float)
     stateChanged = Signal()
     toast = Signal(str, bool)
     updateChanged = Signal()
@@ -106,6 +144,9 @@ class Backend(QObject):
             pass
         self._sensors, self._history = {}, {k: [] for k in ("cpu", "gpu", "cpuTemp", "power")}
         self._state, self._error = {}, ""
+        self._all_sensors, self._watch, self._reset_readings = None, False, False
+        self._groups, self._readings_since = [], ""
+        self._readingsRead.connect(self._on_readings)
         self._visible = threading.Event()
         self._visible.set()
         self._shown = set()
@@ -193,10 +234,47 @@ class Backend(QObject):
         while True:
             self._visible.wait()
             self._sampled.emit(self._reader.sample())
+            if self._watch and "main" in self._shown:
+                self._read_all()
             n += 1
             if n % 10 == 0:
                 self._pool.submit(self._load)
             time.sleep(1)
+
+    def _read_all(self):
+        """Read every sensor for the Sensors page. Runs on the sensor thread only."""
+        if not self._all_sensors:
+            self._all_sensors = sensors.AllSensors()
+            self._all_sensors.sample()  # speeds and loads need two readings
+            time.sleep(0.3)
+        if self._reset_readings:
+            self._reset_readings = False
+            self._all_sensors.reset()
+        self._readingsRead.emit(self._all_sensors.sample(), self._all_sensors.since)
+
+    def _on_readings(self, groups, since):
+        since = time.strftime("%H:%M:%S", time.localtime(since))
+        same = [g["name"] for g in self._groups] == [name for name, _ in groups]
+        if same:
+            for group, (_, rows) in zip(self._groups, groups):
+                group["model"].show(rows)
+        else:
+            old = self._groups
+            self._groups = [{"name": name, "model": Readings(rows, self)} for name, rows in groups]
+            for group in old:
+                group["model"].deleteLater()
+        if not same or since != self._readings_since:
+            self._readings_since = since
+            self.readingsChanged.emit()
+
+    @Slot()
+    def watchReadings(self):
+        """The Sensors page was opened. Reading then goes on while the main window is open."""
+        self._watch = True
+
+    @Slot()
+    def resetReadings(self):
+        self._reset_readings = True
 
     def _event_loop(self):
         while True:
@@ -714,6 +792,8 @@ class Backend(QObject):
         }
 
     sensors = Property("QVariantMap", lambda self: self._sensors, notify=sensorsChanged)
+    readings = Property("QVariantList", lambda self: self._groups, notify=readingsChanged)
+    readingsSince = Property(str, lambda self: self._readings_since, notify=readingsChanged)
     history = Property("QVariantMap", lambda self: self._history, notify=sensorsChanged)
     view = Property("QVariantMap", _view, notify=stateChanged)
     update = Property("QVariantMap", lambda self: self._update, notify=updateChanged)

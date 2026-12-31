@@ -12,6 +12,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 import backend as be
 import hardware as hw
+import sensors
 
 STATE = {"profile": "quiet", "on_ac": True, "custom_profiles": {},
          "lighting": {"enabled": True, "mode": "static", "color": "FF0000", "color2": "0000FF", "speed": "normal", "brightness": 3},
@@ -356,20 +357,82 @@ def misfits():
     return sorted(set(out))
 
 
+names = [("CPU", "Highest clock allowed", "MHz"), ("CPU", "Package power (RAPL)", "W"), ("CPU thread load", "Core 16, thread 2", "%"), ("Graphics", "Highest clock allowed", "MHz"),
+         ("Graphics", "Borrowed memory used", "GB"), ("Memory", "Read speed", "MB/s"), ("Battery and power", "USB-C port 2 current", "A"), ("Drive: WD PC SN5000S SDEQTSJ-1T00-1002", "Temperature", "°C"),
+         ("Network", "Wi-Fi temperature", "°C"), ("System board", "Chip SoC temperature", "°C"), ("System board", "Surface temperature", "°C"), ("Motion", "Acceleration X", "m/s²")]
+wide = {"MHz": 5187, "MB/s": 65000, "%": 100, "m/s²": -19.61, "W": 120.55, "GB": 127.55}
+b._on_readings([(g, [(n, *[wide.get(u, 88.88)] * 4, u) for g2, n, u in names if g2 == g]) for g in dict.fromkeys(g for g, _, _ in names)], 0)
 for w, h, size in [(1120, 900, 100), (1280, 800, 75), (860, 700, 100), (800, 1280, 100), (690, 700, 100), (540, 900, 100),
                    (1024, 600, 125), (1707, 1067, 150), (1707, 1067, 200), (1000, 700, 200), (400, 320, 200)]:
     b.setUiSize(size)
     win.resize(w, h)
     bad = []
-    for i, name in enumerate(("Dashboard", "Power", "Fans", "Lighting", "Memory", "Device")):
+    for i, name in enumerate(("Dashboard", "Power", "Fans", "Lighting", "Memory", "Device", "Sensors")):
         win.setProperty("page", i)
         wait(120)
         bad += [f"{name} {m}" for m in misfits()]
         if (w, h) in ((540, 900), (400, 320)):
             shot(f"fit_{w}_{i}")
+    bad += [] if shows(win.contentItem(), "65000 MB/s") else ["Sensors is empty"]
     check(f"{w}x{h} at {size}% fits", not bad, bad)
+# The Sensors page, on made-up readings
+fake = sensors.AllSensors()
+fake.values = [("Fans", "CPU fan", 10, "RPM"), ("CPU", "Load", 5, "%"), ("CPU", "Broken", None, "V"), ("Fans", "CPU fan", 7, "RPM"), ("Odd chip", "X", 1, "V")]
+for _name in ("_cpu", "_chip", "_hwmon", "_memory", "_power", "_drives", "_network", "_motion"):
+    setattr(fake, _name, lambda: ())
+fake._cpu = lambda: iter(fake.values)
+
+
+def broken():
+    yield "CPU", "Before the fault", 1, "V"
+    raise OSError
+
+
+fake._chip = broken
+got = fake.sample()
+check("sensors are grouped in order, unknown ones last", [g for g, _ in got] == ["CPU", "Fans", "Odd chip"], got)
+check("  a source that fails doesn't hide the others", [r[0] for r in got[0][1]] == ["Load", "Before the fault"], got)
+check("  a sensor that never reports is left out, twins are kept", [r[0] for r in got[1][1]] == ["CPU fan", "CPU fan (2)"], got)
+fake.values[0] = ("Fans", "CPU fan", 40, "RPM")
+fake.sample()
+fake.values[0] = ("Fans", "CPU fan", None, "RPM")
+row = fake.sample()[1][1][0]
+check("  lowest, highest and average are kept through a gap", row == ("CPU fan", None, 10, 40, 25, "RPM"), row)
+fake.reset()
+fake.values[0] = ("Fans", "CPU fan", 20, "RPM")
+row = fake.sample()[1][1][0]
+check("  and start over after a reset", row == ("CPU fan", 20, 20, 20, 20, "RPM"), row)
+rate = sensors.Rates()
+rate("a", 100)
+wait(50)
+check("  a counter that restarts gives no reading", rate("a", 5) is None and rate("new", 5) is None)
+check("  values are written with their unit", [sensors.text(*v) for v in ((None, "V"), (1.23456, "V"), (4812.0, "MB/s"), (-8.957, "m/s²"))] == ["–", "1.235 V", "4812 MB/s", "-8.96 m/s²"])
+b._watch = False
+b.setUiSize(100)
+win.resize(1120, 900)
+win.setProperty("page", 0)
+wait(1600)  # let a reading already under way finish
+b._on_readings([("CPU", [("Load", 5, 1, 9, 4, "%")]), ("Fans", [("CPU fan", 3000, 0, 5000, 2500, "RPM")])], 0)
+b._all_sensors = None
+win.setProperty("page", 6)
+b._watch = False
+wait(200)
+check("the Sensors page lists readings by component", all(shows(win.contentItem(), t) for t in ("CPU", "Fans", "3000 RPM", "5000 RPM", "2500 RPM", "4.0 %")))
+b._on_readings([("CPU", [("Load", 6, 1, 9, 4, "%")]), ("Fans", [("CPU fan", 3100, 0, 5000, 2500, "RPM")])], 0)
+wait(100)
+check("  new values replace old ones", shows(win.contentItem(), "3100 RPM") and not shows(win.contentItem(), "3000 RPM"))
+head = next(i for i in walk(win.contentItem()) if i.inherits("QQuickAbstractButton") and any(c.property("text") == "Fans" for c in walk(i)) and i.metaObject().indexOfProperty("on") < 0)
+press(middle(head).x(), middle(head).y())
+wait(150)
+check("  a component can be closed", not shows(win.contentItem(), "3100 RPM") and shows(win.contentItem(), "6.0 %"))
+press(middle(head).x(), middle(head).y())
+wait(150)
+check("  and opened again", shows(win.contentItem(), "3100 RPM"))
+b.setUiSize(200)
+win.resize(400, 320)
+wait(200)
 nav = [i for i in walk(win.contentItem()) if i.inherits("QQuickAbstractButton") and i.metaObject().indexOfProperty("on") >= 0]
-check("the smallest window still reaches every page", len(nav) == 6 and all(middle(n).y() < win.height() for n in nav))
+check("the smallest window still reaches every page", len(nav) == 7 and all(middle(n).y() < win.height() for n in nav))
 b.setUiSize(150)
 win.resize(1500, 1000)
 win.setProperty("page", 1)

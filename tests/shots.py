@@ -24,9 +24,9 @@ engine, win = load_ui(b)
 win.resize(1120, 900)
 win.show()
 wait(6000)
-for i, name in enumerate(["dashboard", "power", "fans", "lighting", "memory", "device"]):
+for i, name in enumerate(["dashboard", "power", "fans", "lighting", "memory", "device", "sensors"]):
     win.setProperty("page", i)
-    wait(700)
+    wait(3000 if name == "sensors" else 700)
     win.grabWindow().save(f"{sys.argv[1]}/{name}.png")
 fly = engine.rootObjects()[1]
 fly.resize(1707, 1067)

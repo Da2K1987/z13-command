@@ -140,7 +140,7 @@ def on_usb_c():
 
 
 class GpuMetrics(C.Structure):
-    """Leading part of the kernel's gpu_metrics_v3_0 (Strix Halo)."""
+    """Leading part of the kernel's gpu_metrics_v3_0 (Strix Halo). All ones means not reported."""
     _fields_ = [
         ("size", C.c_uint16), ("format", C.c_uint8), ("content", C.c_uint8),
         ("t_gfx", C.c_uint16), ("t_soc", C.c_uint16), ("t_core", C.c_uint16 * 16), ("t_skin", C.c_uint16),
@@ -148,6 +148,10 @@ class GpuMetrics(C.Structure):
         ("core_c0", C.c_uint16 * 16), ("bandwidth", C.c_uint16 * 4), ("clock_counter", C.c_uint64),
         ("socket_power", C.c_uint32), ("ipu_power", C.c_uint16), ("apu_power", C.c_uint32),
         ("gfx_power", C.c_uint32), ("dgpu_power", C.c_uint32), ("cores_power", C.c_uint32),
+        ("core_power", C.c_uint16 * 16), ("sys_power", C.c_uint16), ("stapm_limit", C.c_uint16), ("stapm_now", C.c_uint16),
+        ("gfxclk", C.c_uint16), ("socclk", C.c_uint16), ("vpeclk", C.c_uint16), ("ipuclk", C.c_uint16), ("fclk", C.c_uint16),
+        ("vclk", C.c_uint16), ("uclk", C.c_uint16), ("mpipuclk", C.c_uint16), ("coreclk", C.c_uint16 * 16),
+        ("core_max", C.c_uint16), ("gfx_max", C.c_uint16),
     ]
 
 

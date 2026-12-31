@@ -90,6 +90,16 @@ password.
 - Sizes that would leave the system less than 8 GB are hidden.
 - To see the list on your tablet: `cat /sys/class/drm/card*/device/uma/carveout_options`
 
+## Sensors
+
+![Sensors](docs/sensors.png)
+
+The Sensors page lists every reading Linux offers, grouped by component, with the lowest, highest
+and average of each. It shows whatever your device has, so the list differs between models.
+
+- Recording starts when you first open the page. It pauses while the main window is hidden.
+- Linux doesn't report the temperature or voltage of each CPU core on this chip.
+
 ## Interface size
 
 The app follows your system's display scaling. To make it larger or smaller than that, use

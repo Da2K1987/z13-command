@@ -58,14 +58,6 @@ ColumnLayout {
                 text: !row.available ? "None" : row.muted ? "Muted" : Math.round(s.value) + "%"
                 color: row.muted ? Theme.muted : Theme.text
             }
-            Btn {
-                visible: root.wide; Layout.preferredWidth: 120
-                opacity: row.modelData.mute === "" ? 0 : 1
-                enabled: ico.enabled
-                text: row.muted ? "Unmute" : row.modelData.key === "mic" ? "Mute mic" : "Mute"
-                selected: row.muted
-                onClicked: ico.clicked()
-            }
         }
     }
 }

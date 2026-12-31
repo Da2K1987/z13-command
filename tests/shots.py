@@ -21,6 +21,7 @@ def wait(ms):
 app = QApplication([])
 b = Backend()
 engine, win = load_ui(b)
+win.resize(1120, 900)
 win.show()
 wait(6000)
 for i, name in enumerate(["dashboard", "power", "fans", "lighting", "memory", "device"]):

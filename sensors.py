@@ -6,7 +6,6 @@ Readings the machine never reports are left out.
 import glob
 import os
 import re
-import struct
 import threading
 import time
 
@@ -18,8 +17,6 @@ KINDS = {"temp": (1e3, "°C"), "in": (1e3, "V"), "curr": (1e3, "A"), "power": (1
 NAMES = {"Tctl": "Temperature (Tctl)", "edge": "Temperature", "PPT": "Chip power (PPT)", "sclk": "Graphics clock", "vddgfx": "Graphics voltage",
          "vddnb": "Northbridge voltage", "cpu_fan": "CPU fan", "gpu_fan": "GPU fan", "Composite": "Temperature"}
 NONE = 0xFFFF
-SMU = "/sys/kernel/ryzen_smu_drv/"  # the optional ryzen_smu driver
-SMU_TABLE = 0x64020C  # Strix Halo. Offsets are from RyzenAdj, and were checked by loading one core at a time.
 LOW, HIGH, MEAN = range(3)
 
 
@@ -140,26 +137,16 @@ class AllSensors:
                 yield "CPU", "Package power (RAPL)", watts / 1e6 if watts is not None else None, "W"
 
     def _smu(self):
-        try:
-            with open(SMU + "pm_table_version", "rb") as f:
-                if struct.unpack("<I", f.read(4))[0] != SMU_TABLE:
-                    return
-            with open(SMU + "pm_table", "rb") as f:
-                data = f.read()
-            at = lambda offset, n=1: struct.unpack_from(f"<{n}f", data, offset)
-            watts, volts, temps = at(0xB90, 16), at(0xBD0, 16), at(0xC10, 16)
-            limits, gfx_volts = at(0, 6), at(0x54C)[0]
-        except (OSError, struct.error):
+        table = hw.smu_table()
+        if not table:
             return
+        limits, watts, volts, temps = table["limits"], table["watts"], table["volts"], table["temps"]
         yield "CPU", "Sustained power (STAPM)", limits[1], "W"
         yield "CPU", "Sustained limit (STAPM)", limits[0], "W"
         yield "CPU", "Slow boost limit (sPPT)", limits[4], "W"
         yield "CPU", "Fast boost limit (fPPT)", limits[2], "W"
-        yield "Graphics", "Voltage", gfx_volts or None, "V"
-        # Chips with fewer cores leave slots at 0 V.
-        used = [i for i, v in enumerate(volts) if v > 0]
-        if len(used) == len(self.cores):
-            self.slots = used
+        yield "Graphics", "Voltage", table["gfx_volts"] or None, "V"
+        self.slots = hw.core_slots(volts, len(self.cores)) or self.slots
         for n, i in enumerate(self.slots):
             yield "CPU core temperatures", f"Core {n + 1}", temps[i] or None, "°C"
             yield "CPU core voltages", f"Core {n + 1}", volts[i] or None, "V"

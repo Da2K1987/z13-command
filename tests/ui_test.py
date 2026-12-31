@@ -433,13 +433,13 @@ open(smu_dir + "pm_table", "wb").write(table)
 chip = sensors.AllSensors()
 chip.cores = [[n] for n in range(12)]
 got = {}
-for version in (sensors.SMU_TABLE, 0x64010C):
+for version in (hw.SMU_TABLE, 0x64010C):
     open(smu_dir + "pm_table_version", "wb").write(struct.pack("<I", version))
-    with mock.patch.object(sensors, "SMU", smu_dir):
+    with mock.patch.object(hw, "SMU", smu_dir):
         got[version] = [(n, v) for g, n, v, _ in chip._smu() if g == "CPU core temperatures"]
-check("a 12-core chip's temperatures skip the unused slots", len(got[sensors.SMU_TABLE]) == 12 and got[sensors.SMU_TABLE][3] == ("Core 4", 54.0), got)
+check("a 12-core chip's temperatures skip the unused slots", len(got[hw.SMU_TABLE]) == 12 and got[hw.SMU_TABLE][3] == ("Core 4", 54.0), got)
 check("  an unknown table layout is ignored", got[0x64010C] == [], got)
-with mock.patch.object(sensors, "SMU", "/nonexistent/"):
+with mock.patch.object(hw, "SMU", "/nonexistent/"):
     check("  and so is a missing driver", list(chip._smu()) == [])
 check("  values are written with their unit", [sensors.text(*v) for v in ((None, "V"), (1.23456, "V"), (4812.0, "MB/s"), (-8.957, "m/s²"))] == ["–", "1.235 V", "4812 MB/s", "-8.96 m/s²"])
 b._watch = False
@@ -448,6 +448,20 @@ win.resize(1120, 900)
 win.setProperty("page", 0)
 wait(1600)  # let a reading already under way finish
 b._on_readings([("CPU", [("Load", 5, 1, 9, 4, "%")]), ("Fans", [("CPU fan", 3000, 0, 5000, 2500, "RPM")])], 0)
+# Core bars take their color from temperature
+base = {**b._reader.sample(), "cores": [80.0, 20.0] * 16, "freqs": [3.0] * 32, "cpuTemp": 85.0}
+heat = [45, 59.9, 60, 79.9, 80, 92.9, 93, 99] * 2
+b._sampled.emit({**base, "coreTemps": heat})
+wait(700)
+shot("heat")
+colors = lambda: [i.property("color").name() for i in walk(win.contentItem()) if i.objectName() == "load"]
+want = ["#35c46a"] * 2 + ["#f2d024"] * 2 + ["#ff8a1f"] * 2 + ["#ff3355"] * 2
+check("core bars go green, yellow, orange, then red", colors() == [c for c in want * 2 for _ in range(2)], colors())
+bars = [i.height() / i.parentItem().height() for i in walk(win.contentItem()) if i.objectName() == "load"]
+check("  and their height still shows load", {round(x, 2) for x in bars} == {0.8, 0.2}, bars)
+b._sampled.emit({**base, "coreTemps": []})
+wait(700)
+check("  without the driver they follow the CPU's temperature", set(colors()) == {"#ff8a1f"} and shows(win.contentItem(), "overall temperature"), colors())
 b._all_sensors = None
 win.setProperty("page", 6)
 b._watch = False

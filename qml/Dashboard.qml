@@ -71,6 +71,8 @@ ColumnLayout {
                     id: core
                     required property int index
                     readonly property int half: s.cores.length / 2
+                    // Without the ryzen_smu driver only the whole CPU's temperature is known.
+                    readonly property color heat: Theme.heat((s.coreTemps ?? [])[index] ?? s.cpuTemp)
                     spacing: 5
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
@@ -85,7 +87,9 @@ ColumnLayout {
                                 Rectangle { width: parent.width; height: 1; color: Theme.line }
                                 Rectangle { width: parent.width; height: 1; y: parent.height / 2; color: Theme.line }
                                 Rectangle {
-                                    anchors.bottom: parent.bottom; width: parent.width; color: Theme.accent
+                                    objectName: "load"
+                                    anchors.bottom: parent.bottom; width: parent.width; color: core.heat
+                                    Behavior on color { ColorAnimation { duration: 400 } }
                                     height: Math.max(2, parent.height * s.cores[core.index + parent.index * core.half] / 100)
                                 }
                             }
@@ -95,7 +99,7 @@ ColumnLayout {
                 }
             }
         }
-        Label2 { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "Each pair of bars is one core's two threads; the number is its speed in GHz."; color: Theme.muted; font.pixelSize: 13 }
+        Label2 { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "Each pair of bars is one core's two threads; the number is its speed in GHz. Bars are green below 60 °C, yellow from 60, orange from 80 and red from 93." + ((s.coreTemps ?? []).length ? "" : " They all follow the CPU's overall temperature, because the ryzen_smu driver isn't installed."); color: Theme.muted; font.pixelSize: 13 }
     }
     GridLayout {
         columns: app.tiny ? 1 : 2; rowSpacing: 34; columnSpacing: 44

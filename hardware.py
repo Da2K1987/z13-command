@@ -6,6 +6,7 @@ import os
 import platform
 import re
 import socket
+import struct
 import subprocess
 import time
 import urllib.request
@@ -155,6 +156,30 @@ class GpuMetrics(C.Structure):
     ]
 
 
+SMU = "/sys/kernel/ryzen_smu_drv/"  # the optional ryzen_smu driver
+SMU_TABLE = 0x64020C  # Strix Halo. Offsets are from RyzenAdj, and were checked by loading one core at a time.
+
+
+def smu_table():
+    """Readings only the ryzen_smu driver offers, or None without it or with an unknown layout."""
+    try:
+        with open(SMU + "pm_table_version", "rb") as f:
+            if struct.unpack("<I", f.read(4))[0] != SMU_TABLE:
+                return None
+        with open(SMU + "pm_table", "rb") as f:
+            data = f.read()
+        at = lambda offset, n: struct.unpack_from(f"<{n}f", data, offset)
+        return {"limits": at(0, 6), "gfx_volts": at(0x54C, 1)[0], "watts": at(0xB90, 16), "volts": at(0xBD0, 16), "temps": at(0xC10, 16)}
+    except (OSError, struct.error):
+        return None
+
+
+def core_slots(volts, cores):
+    """Which of the table's 16 places hold a core: chips with fewer leave some at 0 V. Empty if unclear."""
+    used = [i for i, v in enumerate(volts) if v > 0]
+    return used if len(used) == cores else []
+
+
 class Sensors:
     def __init__(self):
         self.threads = os.cpu_count()
@@ -166,6 +191,8 @@ class Sensors:
         self.gpu = os.path.dirname(gpus[0]) if gpus else None
         bats = glob.glob("/sys/class/power_supply/BAT*")
         self.bat = bats[0] if bats else None
+        self.cores = len({read(p) for p in glob.glob("/sys/devices/system/cpu/cpu[0-9]*/topology/core_cpus_list")})
+        self.slots = []
         self.energy = []
         self.prev = self._stat()
         self.cpu_name = next((l.split(":")[1].strip() for l in read("/proc/cpuinfo", "").splitlines()
@@ -204,6 +231,13 @@ class Sensors:
         except (OSError, ValueError):
             return None
 
+    def _core_temps(self):
+        table = smu_table()
+        if not table:
+            return []
+        self.slots = core_slots(table["volts"], self.cores) or self.slots
+        return [table["temps"][i] for i in self.slots]
+
     def sample(self):
         now = self._stat()
         loads = [100 * (1 - (i2 - i1) / (t2 - t1)) if t2 > t1 else 0
@@ -218,6 +252,7 @@ class Sensors:
         return {
             "cpu": loads[0], "cores": loads[1:], "freqs": freqs, "freq": max(freqs, default=0),
             "freqAvg": sum(freqs) / max(1, len(freqs)),
+            "coreTemps": self._core_temps(),
             "cpuTemp": num(f"{self.k10}/temp1_input", 1000),
             "power": num(f"{self.gpu_hw}/power1_average", 1e6),
             "cpuPower": m.cores_power / 1000 if m else -1,

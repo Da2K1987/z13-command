@@ -105,7 +105,8 @@ and average of each. It shows whatever your device has, so the list differs betw
   column for one component.
 - Linux itself doesn't report the temperature or voltage of each CPU core on this chip. They come from
   the [ryzen_smu](https://github.com/amkillam/ryzen_smu) kernel driver, which this app only reads.
-  Without it the rest of the page still works. The layout of its data comes from
+  Without it the rest of the page still works, and the core bars on the Dashboard take their color
+  from the CPU's overall temperature instead of each core's. The layout of its data comes from
   [RyzenAdj](https://github.com/FlyGoat/RyzenAdj) and was checked on the 16-core chip only.
 
 ## Interface size

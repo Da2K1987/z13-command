@@ -15,14 +15,22 @@ ColumnLayout {
         id: vals
         property var texts
         property bool heading
+        signal picked(int column)
         spacing: 8
         Layout.fillWidth: page.stacked
         Repeater {
             model: 4
             Value {
+                id: cell
                 required property int index
                 text: vals.texts[index]; Layout.fillWidth: page.stacked
-                color: index || vals.heading ? Theme.muted : Theme.text; font.pixelSize: vals.heading ? 12 : 14
+                color: spot.containsMouse ? Theme.text : index || vals.heading ? Theme.muted : Theme.text; font.pixelSize: vals.heading ? 12 : 14
+                MouseArea {
+                    id: spot
+                    anchors { fill: parent; margins: -8; leftMargin: 0; rightMargin: 0 }
+                    enabled: vals.heading && cell.index > 0; visible: enabled; hoverEnabled: true
+                    onClicked: vals.picked(cell.index - 1)
+                }
             }
         }
     }
@@ -32,7 +40,7 @@ ColumnLayout {
         Layout.fillWidth: true; spacing: 16
         Label2 {
             Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.muted
-            text: page.groups.length ? "Lowest, highest and average since " + backend.readingsSince + ", while this window is open." : "Reading sensors…"
+            text: page.groups.length ? "Recording since " + backend.readingsSince + ", while this window is open." : "Reading sensors…"
         }
         Btn { text: "Reset"; Accessible.name: "Reset lowest, highest and average"; enabled: page.groups.length > 0; onClicked: backend.resetReadings() }
     }
@@ -61,7 +69,7 @@ ColumnLayout {
                         Icon { name: group.open ? "minus" : "plus"; size: 14; color: Theme.muted }
                         Heading { text: group.modelData.name; font.pixelSize: 18; Layout.fillWidth: true; wrapMode: Text.Wrap }
                     }
-                    Values { visible: group.open; heading: true; texts: ["Now", "Lowest", "Highest", "Average"] }
+                    Values { visible: group.open; heading: true; texts: ["Now", "Lowest", "Highest", "Average"]; onPicked: column => backend.resetColumn(group.modelData.name, column) }
                 }
             }
             Repeater {
@@ -90,6 +98,6 @@ ColumnLayout {
     Label2 {
         visible: page.groups.length > 0 && !page.groups.some(g => g.name === "CPU core temperatures")
         Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.muted; font.pixelSize: 13
-        text: "Linux doesn't report the temperature or voltage of each CPU core on this device."
+        text: "To see the temperature and voltage of each CPU core, install the ryzen_smu driver."
     }
 }

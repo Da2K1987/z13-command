@@ -378,7 +378,7 @@ for w, h, size in [(1120, 900, 100), (1280, 800, 75), (860, 700, 100), (800, 128
 # The Sensors page, on made-up readings
 fake = sensors.AllSensors()
 fake.values = [("Fans", "CPU fan", 10, "RPM"), ("CPU", "Load", 5, "%"), ("CPU", "Broken", None, "V"), ("Fans", "CPU fan", 7, "RPM"), ("Odd chip", "X", 1, "V")]
-for _name in ("_cpu", "_chip", "_hwmon", "_memory", "_power", "_drives", "_network", "_motion"):
+for _name in ("_cpu", "_smu", "_chip", "_hwmon", "_memory", "_power", "_drives", "_network", "_motion"):
     setattr(fake, _name, lambda: ())
 fake._cpu = lambda: iter(fake.values)
 
@@ -389,23 +389,58 @@ def broken():
 
 
 fake._chip = broken
-got = fake.sample()
+
+
+def read_fake():
+    fake.sample()
+    return fake.report()
+
+
+got = read_fake()
 check("sensors are grouped in order, unknown ones last", [g for g, _ in got] == ["CPU", "Fans", "Odd chip"], got)
 check("  a source that fails doesn't hide the others", [r[0] for r in got[0][1]] == ["Load", "Before the fault"], got)
 check("  a sensor that never reports is left out, twins are kept", [r[0] for r in got[1][1]] == ["CPU fan", "CPU fan (2)"], got)
 fake.values[0] = ("Fans", "CPU fan", 40, "RPM")
 fake.sample()
 fake.values[0] = ("Fans", "CPU fan", None, "RPM")
-row = fake.sample()[1][1][0]
+row = read_fake()[1][1][0]
 check("  lowest, highest and average are kept through a gap", row == ("CPU fan", None, 10, 40, 25, "RPM"), row)
 fake.reset()
 fake.values[0] = ("Fans", "CPU fan", 20, "RPM")
-row = fake.sample()[1][1][0]
+row = read_fake()[1][1][0]
 check("  and start over after a reset", row == ("CPU fan", 20, 20, 20, 20, "RPM"), row)
 rate = sensors.Rates()
 rate("a", 100)
 wait(50)
 check("  a counter that restarts gives no reading", rate("a", 5) is None and rate("new", 5) is None)
+fake.values[0] = ("Fans", "CPU fan", 50, "RPM")
+read_fake()
+fake.values[0] = ("Fans", "CPU fan", 30, "RPM")
+read_fake()
+before = fake.report()
+fake.reset("Fans", sensors.HIGH)
+after = fake.report()
+check("  one column of one component can be reset alone", before[1][1][0][2:5] == (20, 50, 100 / 3) and after[1][1][0][2:5] == (20, 30, 100 / 3) and after[0] == before[0], (before, after))
+# The ryzen_smu driver's table, for a 12-core chip that leaves four of the 16 slots empty
+import struct  # noqa: E402
+smu_dir = tempfile.mkdtemp() + "/"
+table = bytearray(3664)
+for slot in range(16):
+    if slot % 4 != 3:
+        struct.pack_into("<f", table, 0xBD0 + 4 * slot, 0.9)
+        struct.pack_into("<f", table, 0xC10 + 4 * slot, 50.0 + slot)
+open(smu_dir + "pm_table", "wb").write(table)
+chip = sensors.AllSensors()
+chip.cores = [[n] for n in range(12)]
+got = {}
+for version in (sensors.SMU_TABLE, 0x64010C):
+    open(smu_dir + "pm_table_version", "wb").write(struct.pack("<I", version))
+    with mock.patch.object(sensors, "SMU", smu_dir):
+        got[version] = [(n, v) for g, n, v, _ in chip._smu() if g == "CPU core temperatures"]
+check("a 12-core chip's temperatures skip the unused slots", len(got[sensors.SMU_TABLE]) == 12 and got[sensors.SMU_TABLE][3] == ("Core 4", 54.0), got)
+check("  an unknown table layout is ignored", got[0x64010C] == [], got)
+with mock.patch.object(sensors, "SMU", "/nonexistent/"):
+    check("  and so is a missing driver", list(chip._smu()) == [])
 check("  values are written with their unit", [sensors.text(*v) for v in ((None, "V"), (1.23456, "V"), (4812.0, "MB/s"), (-8.957, "m/s²"))] == ["–", "1.235 V", "4812 MB/s", "-8.96 m/s²"])
 b._watch = False
 b.setUiSize(100)
@@ -428,6 +463,30 @@ check("  a component can be closed", not shows(win.contentItem(), "3100 RPM") an
 press(middle(head).x(), middle(head).y())
 wait(150)
 check("  and opened again", shows(win.contentItem(), "3100 RPM"))
+fake.values = [("Fans", "CPU fan", 40, "RPM")]
+fake.reset()
+fake._chip = lambda: ()
+fake.sample()
+fake.values = [("Fans", "CPU fan", 20, "RPM")]
+fake.sample()
+b._all_sensors = fake
+b._show_readings()
+wait(150)
+column = lambda: b._groups[0]["model"]._rows[0]
+label = lambda text: next(i for i in walk(win.contentItem()) if i.property("text") == text)
+check("  the page follows the sensors", column() == ("CPU fan", "20 RPM", "20 RPM", "40 RPM", "30 RPM"), column())
+was = column()
+press(middle(label("Highest")).x(), middle(label("Highest")).y(), 150)
+check("  clicking Highest resets only that column", column() == (*was[:3], "20 RPM", was[4]) and shows(win.contentItem(), "CPU fan"), (was, column()))
+fake.values = [("Fans", "CPU fan", 30, "RPM")]
+fake.sample()
+b._show_readings()
+wait(100)
+press(middle(label("Lowest")).x(), middle(label("Lowest")).y(), 150)
+press(middle(label("Average")).x(), middle(label("Average")).y(), 150)
+check("  and so do Lowest and Average", column() == ("CPU fan", "30 RPM", "30 RPM", "30 RPM", "30 RPM"), column())
+press(middle(label("Now")).x(), middle(label("Now")).y(), 150)
+check("  Now still folds the component", not shows(win.contentItem(), "CPU fan"))
 b.setUiSize(200)
 win.resize(400, 320)
 wait(200)

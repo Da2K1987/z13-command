@@ -6,16 +6,21 @@ Readings the machine never reports are left out.
 import glob
 import os
 import re
+import struct
+import threading
 import time
 
 import hardware as hw
 
-ORDER = ["CPU", "CPU core temperatures", "CPU core clocks", "CPU core power", "CPU thread load", "Graphics", "NPU", "Memory", "Fans", "Battery and power", "Drive", "Network", "System board", "Motion"]
+ORDER = ["CPU", "CPU core temperatures", "CPU core voltages", "CPU core clocks", "CPU core power", "CPU thread load", "Graphics", "NPU", "Memory", "Fans", "Battery and power", "Drive", "Network", "System board", "Motion"]
 DECIMALS = {"°C": 1, "V": 3, "A": 2, "W": 2, "MHz": 0, "RPM": 0, "%": 1, "MB/s": 2, "GB": 2, "Wh": 2, "dBm": 0, "m/s²": 2}
 KINDS = {"temp": (1e3, "°C"), "in": (1e3, "V"), "curr": (1e3, "A"), "power": (1e6, "W"), "fan": (1, "RPM"), "freq": (1e6, "MHz"), "humidity": (1e3, "%")}
 NAMES = {"Tctl": "Temperature (Tctl)", "edge": "Temperature", "PPT": "Chip power (PPT)", "sclk": "Graphics clock", "vddgfx": "Graphics voltage",
          "vddnb": "Northbridge voltage", "cpu_fan": "CPU fan", "gpu_fan": "GPU fan", "Composite": "Temperature"}
 NONE = 0xFFFF
+SMU = "/sys/kernel/ryzen_smu_drv/"  # the optional ryzen_smu driver
+SMU_TABLE = 0x64020C  # Strix Halo. Offsets are from RyzenAdj, and were checked by loading one core at a time.
+LOW, HIGH, MEAN = range(3)
 
 
 def _files(path):
@@ -42,8 +47,12 @@ class Rates:
 class AllSensors:
     def __init__(self):
         self.rates = Rates()
-        self.records = {}
+        self.records = {}  # (group, name): [lowest, highest, sum, count]
+        self.found = []  # the latest [(group, name, value, unit)]
+        self.reported = set()  # rows shown so far; they stay when a value goes missing
+        self.lock = threading.Lock()  # guards records and found: read on one thread, reset on another
         self.since = time.time()
+        self.slots = []  # which of the chip's 16 core slots are in use
         self.cores = []  # the CPU numbers sharing each core
         for i in range(os.cpu_count() or 1):
             listed = hw.read(f"/sys/devices/system/cpu/cpu{i}/topology/thread_siblings_list", str(i))
@@ -51,9 +60,29 @@ class AllSensors:
             if cpus not in self.cores:
                 self.cores.append(cpus)
 
-    def reset(self):
-        self.records.clear()
-        self.since = time.time()
+    def reset(self, group=None, column=None):
+        """Start over from the current values: everything, or one column of one group."""
+        with self.lock:
+            if group is None:
+                self.records.clear()
+                self.since = time.time()
+            for g, name, value, _ in self.found:
+                if group is None:
+                    self._record(g, name, value)
+                elif g == group:
+                    rec = self.records[g, name]
+                    if column == MEAN:
+                        rec[2:] = (0.0, 0) if value is None else (value, 1)
+                    else:
+                        rec[column] = value
+
+    def _record(self, group, name, value):
+        rec = self.records.setdefault((group, name), [None, None, 0.0, 0])
+        if value is not None:
+            rec[0] = value if rec[0] is None else min(rec[0], value)
+            rec[1] = value if rec[1] is None else max(rec[1], value)
+            rec[2] += value
+            rec[3] += 1
 
     # Each source yields (group, name, value, unit). A value of None means "not reported".
     def _hwmon(self):
@@ -110,6 +139,32 @@ class AllSensors:
                 watts = self.rates(zone, int(energy))
                 yield "CPU", "Package power (RAPL)", watts / 1e6 if watts is not None else None, "W"
 
+    def _smu(self):
+        try:
+            with open(SMU + "pm_table_version", "rb") as f:
+                if struct.unpack("<I", f.read(4))[0] != SMU_TABLE:
+                    return
+            with open(SMU + "pm_table", "rb") as f:
+                data = f.read()
+            at = lambda offset, n=1: struct.unpack_from(f"<{n}f", data, offset)
+            watts, volts, temps = at(0xB90, 16), at(0xBD0, 16), at(0xC10, 16)
+            limits, gfx_volts = at(0, 6), at(0x54C)[0]
+        except (OSError, struct.error):
+            return
+        yield "CPU", "Sustained power (STAPM)", limits[1], "W"
+        yield "CPU", "Sustained limit (STAPM)", limits[0], "W"
+        yield "CPU", "Slow boost limit (sPPT)", limits[4], "W"
+        yield "CPU", "Fast boost limit (fPPT)", limits[2], "W"
+        yield "Graphics", "Voltage", gfx_volts or None, "V"
+        # Chips with fewer cores leave slots at 0 V.
+        used = [i for i, v in enumerate(volts) if v > 0]
+        if len(used) == len(self.cores):
+            self.slots = used
+        for n, i in enumerate(self.slots):
+            yield "CPU core temperatures", f"Core {n + 1}", temps[i] or None, "°C"
+            yield "CPU core voltages", f"Core {n + 1}", volts[i] or None, "V"
+            yield "CPU core power", f"Core {n + 1}", watts[i], "W"
+
     def _chip(self):
         gpu = next((os.path.dirname(p) for p in glob.glob("/sys/class/drm/card*/device/gpu_metrics")), "")
         try:
@@ -125,11 +180,9 @@ class AllSensors:
         if not m or (m.format, m.content) != (3, 0):
             return
         ok = lambda v, scale=1: None if v in (NONE, 0xFFFFFFFF) else v / scale
-        for i, t in enumerate(m.t_core):
-            yield "CPU core temperatures", f"Core {i + 1}", ok(t, 100) or None, "°C"
         yield "CPU", "All cores power", ok(m.cores_power, 1000), "W"
         yield "CPU", "Highest clock allowed", ok(m.core_max), "MHz"
-        if len(self.cores) == 16:  # with fewer cores the 16 slots may have gaps
+        if len(self.cores) == 16 and not self.slots:  # with fewer cores the 16 slots may have gaps
             for i, p in enumerate(m.core_power):
                 yield "CPU core power", f"Core {i + 1}", ok(p, 1000), "W"
         yield "Graphics", "Power", ok(m.gfx_power, 1000), "W"
@@ -220,27 +273,36 @@ class AllSensors:
                     yield "Motion", f"Acceleration {m[1].upper()}", raw * scale if raw is not None else None, "m/s²"
 
     def sample(self):
-        """[(group, [(name, now, low, high, average, unit)])], components in a fixed order."""
-        groups = {}
-        for source in (self._hwmon, self._cpu, self._chip, self._memory, self._power, self._drives, self._network, self._motion):
+        """Read everything once."""
+        found, seen = [], set()
+        for source in (self._hwmon, self._cpu, self._smu, self._chip, self._memory, self._power, self._drives, self._network, self._motion):
             try:
                 for group, name, value, unit in source():
-                    rows = groups.setdefault(group, {})
                     n, unique = 2, name
-                    while unique in rows:  # two identical drives, for example
+                    while (group, unique) in seen:  # two identical drives, for example
                         unique, n = f"{name} ({n})", n + 1
-                    rec = self.records.setdefault((group, unique), [None, None, 0.0, 0])
-                    if value is not None:
-                        rec[0] = value if rec[0] is None else min(rec[0], value)
-                        rec[1] = value if rec[1] is None else max(rec[1], value)
-                        rec[2] += value
-                        rec[3] += 1
-                    rows[unique] = (unique, value, rec[0], rec[1], rec[2] / rec[3] if rec[3] else None, unit)
+                    seen.add((group, unique))
+                    found.append((group, unique, value, unit))
             except (OSError, ValueError, KeyError, IndexError):
                 continue  # one odd source must not hide the others
+        with self.lock:
+            self.found = found
+            for group, name, value, _ in found:
+                self._record(group, name, value)
+
+    def report(self):
+        """[(group, [(name, now, low, high, average, unit)])], components in a fixed order."""
+        groups = {}
+        with self.lock:
+            for group, name, value, unit in self.found:
+                low, high, total, count = self.records[group, name]
+                if count:
+                    self.reported.add((group, name))
+                elif (group, name) not in self.reported:
+                    continue
+                groups.setdefault(group, []).append((name, value, low, high, total / count if count else None, unit))
         rank = lambda g: (next((i for i, o in enumerate(ORDER) if g == o or g.startswith(o + ":")), len(ORDER)), g)
-        found = ((g, [r for r in groups[g].values() if r[2] is not None]) for g in sorted(groups, key=rank))
-        return [(g, rows) for g, rows in found if rows]
+        return [(g, groups[g]) for g in sorted(groups, key=rank)]
 
 
 def text(value, unit):

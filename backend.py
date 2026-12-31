@@ -108,7 +108,7 @@ class Readings(QAbstractListModel):
 class Backend(QObject):
     sensorsChanged = Signal()
     readingsChanged = Signal()
-    _readingsRead = Signal(object, float)
+    _readingsRead = Signal()
     stateChanged = Signal()
     toast = Signal(str, bool)
     updateChanged = Signal()
@@ -144,9 +144,9 @@ class Backend(QObject):
             pass
         self._sensors, self._history = {}, {k: [] for k in ("cpu", "gpu", "cpuTemp", "power")}
         self._state, self._error = {}, ""
-        self._all_sensors, self._watch, self._reset_readings = None, False, False
+        self._all_sensors, self._watch = None, False
         self._groups, self._readings_since = [], ""
-        self._readingsRead.connect(self._on_readings)
+        self._readingsRead.connect(self._show_readings)
         self._visible = threading.Event()
         self._visible.set()
         self._shown = set()
@@ -244,13 +244,15 @@ class Backend(QObject):
     def _read_all(self):
         """Read every sensor for the Sensors page. Runs on the sensor thread only."""
         if not self._all_sensors:
-            self._all_sensors = sensors.AllSensors()
-            self._all_sensors.sample()  # speeds and loads need two readings
+            reader = sensors.AllSensors()
+            reader.sample()  # speeds and loads need two readings
             time.sleep(0.3)
-        if self._reset_readings:
-            self._reset_readings = False
-            self._all_sensors.reset()
-        self._readingsRead.emit(self._all_sensors.sample(), self._all_sensors.since)
+            self._all_sensors = reader
+        self._all_sensors.sample()
+        self._readingsRead.emit()
+
+    def _show_readings(self):
+        self._on_readings(self._all_sensors.report(), self._all_sensors.since)
 
     def _on_readings(self, groups, since):
         since = time.strftime("%H:%M:%S", time.localtime(since))
@@ -274,7 +276,16 @@ class Backend(QObject):
 
     @Slot()
     def resetReadings(self):
-        self._reset_readings = True
+        if self._all_sensors:
+            self._all_sensors.reset()
+            self._show_readings()
+
+    @Slot(str, int)
+    def resetColumn(self, group, column):
+        """Start one component's lowest (0), highest (1) or average (2) over."""
+        if self._all_sensors:
+            self._all_sensors.reset(group, column)
+            self._show_readings()
 
     def _event_loop(self):
         while True:

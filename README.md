@@ -20,6 +20,8 @@ use it at your own risk.
   controls stay off until you confirm.
 - KDE Plasma on Wayland. Other desktops are untested.
 - [z13ctl](https://github.com/dahui/z13ctl), with its service running. Tested with 1.4.5.
+- [ryzen_smu](https://github.com/amkillam/ryzen_smu) for the temperature and voltage of each CPU core.
+  The app runs without it.
 - PySide6, the LayerShellQt QML module and Open Sans.
 - Optional: `plasma-keyboard`, chosen in System Settings under Virtual Keyboard, for the
   on-screen keyboard button.
@@ -36,7 +38,8 @@ It checks requirements, and asks before stopping z13gui or starting at login. Re
 `./uninstall.sh`.
 
 **Arch package:** run `makepkg -si` in that folder.
-`z13ctl` comes from the AUR (`z13ctl-bin`), so install it first.
+`z13ctl` and `ryzen_smu` come from the AUR (`z13ctl-bin`, `ryzen_smu-dkms-git`), so install them
+first. The driver also needs the headers package for your kernel.
 
 The side button works while the app is running. Turn on **Device > Start in the tray at login**
 to keep it available. If z13gui is installed it opens on the same button; stop it with
@@ -98,7 +101,12 @@ The Sensors page lists every reading Linux offers, grouped by component, with th
 and average of each. It shows whatever your device has, so the list differs between models.
 
 - Recording starts when you first open the page. It pauses while the main window is hidden.
-- Linux doesn't report the temperature or voltage of each CPU core on this chip.
+- **Reset** starts every column over. Clicking **Lowest**, **Highest** or **Average** resets that
+  column for one component.
+- Linux itself doesn't report the temperature or voltage of each CPU core on this chip. They come from
+  the [ryzen_smu](https://github.com/amkillam/ryzen_smu) kernel driver, which this app only reads.
+  Without it the rest of the page still works. The layout of its data comes from
+  [RyzenAdj](https://github.com/FlyGoat/RyzenAdj) and was checked on the 16-core chip only.
 
 ## Interface size
 

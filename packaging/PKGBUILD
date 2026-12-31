@@ -7,7 +7,7 @@ pkgdesc="Control panel for the 2025 ASUS ROG Flow Z13: power, fans, lighting and
 arch=(any)
 url="https://github.com/$_owner/z13-command"
 license=(Apache-2.0)
-depends=(z13ctl pyside6 qt6-declarative qt6-svg layer-shell-qt ttf-opensans)
+depends=(z13ctl pyside6 qt6-declarative qt6-svg layer-shell-qt ttf-opensans ryzen_smu)
 optdepends=('plasma-keyboard: on-screen keyboard button'
             'kconfig: detect the on-screen keyboard'
             'wireplumber: sound and microphone controls'

@@ -34,12 +34,21 @@ use it at your own risk.
 ./install.sh
 ```
 
-It checks requirements, and asks before stopping z13gui or starting at login. Remove it with
-`./uninstall.sh`.
+On Arch-based systems with `paru` or `yay`, it offers to install whatever is missing. Elsewhere it
+lists what you need. It asks before stopping z13gui or starting at login. Remove the app with
+`./uninstall.sh`, which leaves those other packages in place.
 
-**Arch package:** run `makepkg -si` in that folder.
-`z13ctl` and `ryzen_smu` come from the AUR (`z13ctl-bin`, `ryzen_smu-dkms-git`), so install them
-first. The driver also needs the headers package for your kernel.
+It also offers the `ryzen_smu` driver. You can decline and still use the app, but these parts won't
+work without it:
+
+- Real-time temperature and voltage of each CPU core, and graphics voltage
+- The sustained power reading and the power limits the chip is really using
+- Dashboard core bars colored by each core's own temperature. They use the whole CPU's instead.
+
+**Arch package:** in the `packaging` folder, run `paru -Bi .`, which also installs `z13ctl` and
+`ryzen_smu` from the AUR. Plain `makepkg -si` can't do that, so install `z13ctl-bin` and
+`ryzen_smu-dkms-git` first. The driver also needs the headers package for your kernel. The package
+always includes the driver; to go without it, use `install.sh`.
 
 The side button works while the app is running. Turn on **Device > Start in the tray at login**
 to keep it available. If z13gui is installed it opens on the same button; stop it with
@@ -126,6 +135,7 @@ the window is reduced to fit.
 
 ## Development
 
+- `tests/install_test.py`: runs the installer with stand-in commands. Installs nothing.
 - `tests/ui_test.py`: clicks through the interface with a fake z13ctl. Safe anywhere.
 - `tests/hardware_test.py`: tests every control on a real Z13, then restores your settings.
   Loads the CPU for about a minute.

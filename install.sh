@@ -32,15 +32,76 @@ ask() { # question; default no, and no when not interactive
     [[ $reply == [yY]* ]]
 }
 
-missing=()
-command -v z13ctl >/dev/null || missing+=("z13ctl       https://github.com/dahui/z13ctl (AUR: z13ctl-bin)")
-/usr/bin/python3 -c 'import PySide6.QtQuick, PySide6.QtDBus, PySide6.QtWidgets' 2>/dev/null || missing+=("PySide6      for /usr/bin/python3 (Arch: pyside6)")
-compgen -G '/usr/lib*/qt6/qml/org/kde/layershell/qmldir' >/dev/null || compgen -G '/usr/lib/*/qt6/qml/org/kde/layershell/qmldir' >/dev/null ||
-    missing+=("LayerShellQt QML module (Arch: layer-shell-qt)")
+# Required parts: what to show, and the Arch package that provides it.
+find_missing() {
+    missing=() packages=()
+    command -v z13ctl >/dev/null || { missing+=("z13ctl       https://github.com/dahui/z13ctl"); packages+=(z13ctl-bin); }
+    /usr/bin/python3 -c 'import PySide6.QtQuick, PySide6.QtDBus, PySide6.QtWidgets' 2>/dev/null ||
+        { missing+=("PySide6      for /usr/bin/python3"); packages+=(pyside6); }
+    compgen -G '/usr/lib*/qt6/qml/org/kde/layershell/qmldir' >/dev/null || compgen -G '/usr/lib/*/qt6/qml/org/kde/layershell/qmldir' >/dev/null ||
+        { missing+=("LayerShellQt QML module"); packages+=(layer-shell-qt); }
+}
+
+# paru and yay can also install from the AUR; plain pacman can't.
+helper=
+if command -v pacman >/dev/null; then
+    for h in paru yay; do command -v $h >/dev/null && { helper=$h; break; }; done
+fi
+
+find_missing
 if ((${#missing[@]})); then
-    echo "Install these first, then run this again:"
+    echo "Z13 Command needs these, and they aren't installed:"
     printf '  %s\n' "${missing[@]}"
-    exit 1
+    if [[ -n $helper ]] && ask "Install them now with $helper (${packages[*]})?"; then
+        "$helper" -S --needed "${packages[@]}" || true
+        find_missing
+    fi
+    if ((${#missing[@]})); then
+        echo "Still missing, so nothing was installed. Install these, then run this again:"
+        printf '  %s\n' "${missing[@]}"
+        exit 1
+    fi
+fi
+
+has_driver() { modinfo ryzen_smu >/dev/null 2>&1; }
+without_driver() {
+    cat <<'END'
+Continuing without ryzen_smu. These parts of the app won't work:
+  - real-time temperature of each CPU core
+  - real-time voltage of each CPU core, and graphics voltage
+  - the sustained power reading and the power limits the chip is really using
+  - Dashboard core bars colored by each core's own temperature (they use the whole CPU's instead)
+Overall temperatures, fans, power modes and everything else still work.
+To add it later, install ryzen_smu and restart: https://github.com/amkillam/ryzen_smu (AUR: ryzen_smu-dkms-git)
+END
+}
+# The app knows this driver's data only on Strix Halo (family 26, model 112).
+if grep -qE '^cpu family\s*: 26$' /proc/cpuinfo && grep -qE '^model\s*: 112$' /proc/cpuinfo && ! has_driver; then
+    echo
+    echo "The ryzen_smu driver adds live temperature and voltage for each CPU core."
+    echo "It is a separate open-source kernel driver, rebuilt automatically after kernel updates."
+    if [[ -n $helper ]]; then
+        driver=(ryzen_smu-dkms-git)
+        # It is built for every installed kernel, which needs that kernel's headers.
+        for k in /usr/lib/modules/*/pkgbase; do
+            [[ -e $k && ! -e ${k%/pkgbase}/build/Makefile ]] && driver+=("$(<"$k")-headers")
+        done
+        echo "If you decline, some parts of the app won't work, such as real-time core temperatures."
+        if ask "Install it now with $helper (${driver[*]})?"; then
+            "$helper" -S --needed "${driver[@]}" || true
+            if has_driver; then
+                sudo modprobe ryzen_smu || echo "The driver is installed but didn't load. Restart to try again."
+            else
+                echo "The driver couldn't be installed."
+                without_driver
+            fi
+        else
+            without_driver
+        fi
+    else
+        without_driver
+    fi
+    echo
 fi
 
 board=$(cat /sys/class/dmi/id/board_name 2>/dev/null || echo unknown)

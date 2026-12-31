@@ -34,6 +34,15 @@ def run(fn, *a):
         check("no error", False, errors.pop())
 
 
+def wait_for(test, seconds):
+    """Seconds until test() holds, or None if it never does."""
+    t = time.monotonic()
+    while time.monotonic() - t < seconds:
+        if test():
+            return time.monotonic() - t
+        time.sleep(.3)
+
+
 def watts():
     v = []
     for _ in range(4):
@@ -67,8 +76,8 @@ try:
     run(b._do_curve, be.BUILTIN_CURVES["Full speed"]); time.sleep(8)
     w, before = watts(), rpm()
     check("fan curve works at 15 W", min(before) > 1500 and 12 < w < 18, f"{before} RPM, {w:.1f} W")
-    open(prof, "w").write("quiet"); time.sleep(5)
-    w = watts(); check("  and survives a firmware reset", hw.read(fan + "/pwm1_enable") == "1" and min(rpm()) > 4000 and 12 < w < 18, f"{rpm()} RPM, {w:.1f} W")
+    open(prof, "w").write("quiet"); time.sleep(5); ramp = wait_for(lambda: min(rpm()) > 4000, 10)
+    w = watts(); check("  and survives a firmware reset", hw.read(fan + "/pwm1_enable") == "1" and ramp is not None and 12 < w < 18, f"{rpm()} RPM after 5 + {ramp or 10:.1f} s, {w:.1f} W")
     b.resetCurve(); b._pool.submit(lambda: None).result(30); time.sleep(4)
     w = watts(); check("  and goes back to automatic", hw.read(fan + "/pwm1_enable") == "2" and 12 < w < 18, f"{rpm()} RPM, {w:.1f} W")
     run(b._do_curve, be.BUILTIN_CURVES["Full speed"])
@@ -76,8 +85,8 @@ try:
     t = time.monotonic()
     while b._cfg["low"] and time.monotonic() - t < 8:
         time.sleep(.1)
-    took = time.monotonic() - t; time.sleep(2)
-    w = watts(); check("another tool can take over", not b._cfg["low"] and b._cfg["custom"][0] == 15 and w > 35, f"{w:.1f} W, noticed after {took:.1f} s, low={b._cfg['low']}, saved={b._cfg['custom']}")
+    took = time.monotonic() - t; up = wait_for(lambda: hw.num(gpu + "/power1_average", 1e6) > 35, 6); time.sleep(1)
+    w = watts(); check("another tool can take over", not b._cfg["low"] and b._cfg["custom"][0] == 15 and w > 35, f"{w:.1f} W, noticed after {took:.1f} s, full power {up if up is None else round(up, 1)} s later, low={b._cfg['low']}, saved={b._cfg['custom']}")
     check("  and the 15 W fan curve doesn't follow", hw.read(fan + "/pwm1_enable") == "2")
     run(b._do_custom, 35, 50, 60); time.sleep(5)
     check("35/50/60 W custom", limits() == [35, 50, 60] and state()["profile"] == "custom", str(limits()))

@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 
 ColumnLayout {
-    spacing: 14
+    spacing: 34
     Card {
         title: "Battery"
         ZSlider {

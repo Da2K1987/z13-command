@@ -62,9 +62,14 @@ def main():
     backend.buttonPressed.connect(lambda: QMetaObject.invokeMethod(flyout, "toggle"))
     backend.mainRequested.connect(open_main)
     server.newConnection.connect(lambda: (server.nextPendingConnection().close(), show()))
-    has_tray = QSystemTrayIcon.isSystemTrayAvailable()
-    app.setQuitOnLastWindowClosed(not has_tray)
-    if has_tray:
+    in_tray = "--tray" in sys.argv
+    # Started at login, it has to outlive its windows: the side button needs it.
+    app.setQuitOnLastWindowClosed(not in_tray)
+
+    def add_tray():
+        """False while there is no tray. At login Plasma's may appear after this app has started."""
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return False
         tray, menu = QSystemTrayIcon(icon, app), QMenu()
         menu.addAction("Quick controls", lambda: QMetaObject.invokeMethod(flyout, "toggle"))
         menu.addAction("Full controls", show)
@@ -77,7 +82,15 @@ def main():
         tray.setToolTip("Z13 Command")
         tray.activated.connect(lambda r: show() if r == QSystemTrayIcon.ActivationReason.Trigger else None)
         tray.show()
-    if "--tray" in sys.argv and has_tray:
+        app.setQuitOnLastWindowClosed(False)
+        app.tray = tray, menu  # keep them alive
+        return True
+
+    if not add_tray():
+        retry = QTimer(app, interval=2000)
+        retry.timeout.connect(lambda: add_tray() and retry.stop())
+        retry.start()
+    if in_tray:
         backend.setVisible("main", False)
     else:
         show()

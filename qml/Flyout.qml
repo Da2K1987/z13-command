@@ -107,8 +107,8 @@ Window {
                     Accessible.name: "Use custom TDP, " + slider.value + " watts"
                     onClicked: { settle.stop(); tdp.apply() }
                     background: Cut {
-                        fill: card.parent.on ? Qt.alpha(Theme.accent, 0.16) : card.hovered || card.down ? Theme.raised : Theme.panel
-                        edge: card.visualFocus ? Theme.text : card.parent.on ? Theme.accent : Theme.line
+                        fill: card.parent.on ? Qt.alpha(Theme.accent, 0.16) : card.hovered || card.down ? Theme.raised : "transparent"
+                        edge: card.visualFocus ? Theme.text : card.parent.on ? Theme.accent : "transparent"
                         edgeWidth: card.parent.on || card.visualFocus ? 2 : 1
                     }
                 }

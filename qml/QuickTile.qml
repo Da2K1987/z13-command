@@ -13,8 +13,8 @@ AbstractButton {
     Accessible.name: text + (status ? ", " + status : "")
     background: Cut {
         cut: 10
-        fill: tile.on ? Qt.alpha(Theme.accent, 0.2) : tile.hovered || tile.down ? Theme.hover : Theme.raised
-        edge: tile.visualFocus ? Theme.text : tile.on ? Theme.accent : "transparent"
+        fill: tile.on ? Qt.alpha(Theme.accent, 0.2) : tile.hovered || tile.down ? Theme.raised : "transparent"
+        edge: tile.visualFocus ? Theme.text : "transparent"
         edgeWidth: tile.visualFocus ? 2 : 1
     }
     contentItem: Item {

@@ -74,14 +74,14 @@ ApplicationWindow {
         Flickable {
             id: flick
             Layout.fillWidth: true; Layout.fillHeight: true
-            contentHeight: stack.implicitHeight + 44
+            contentHeight: stack.implicitHeight + 56
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {}
             ColumnLayout {
                 id: stack
-                x: 22; y: 22; width: flick.width - 44
-                spacing: 14
+                x: 32; y: 24; width: flick.width - 64
+                spacing: 24
                 Heading { text: app.pages[app.page]; font.pixelSize: 26 }
                 Rectangle {
                     visible: !app.ready && (app.v.error ?? "") !== ""

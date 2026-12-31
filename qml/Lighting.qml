@@ -4,7 +4,7 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id: page
-    spacing: 14
+    spacing: 34
     property string device: "both"
     property string mode: "static"
     property color c1: "#ff0000"

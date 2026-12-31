@@ -3,7 +3,7 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id: page
-    spacing: 14
+    spacing: 34
     readonly property var m: app.v.vram ?? ({ supported: false, options: [], active: 0, next: 0, installed: 0 })
     readonly property var s: backend.sensors
     property real pick: m.next

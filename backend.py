@@ -15,7 +15,7 @@ from PySide6.QtGui import QDesktopServices, QOffscreenSurface, QOpenGLContext
 import desktop
 import hardware as hw
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 UI_SIZES = (75, 90, 100, 110, 125, 150, 175, 200)  # %, on top of the system's own scaling
 CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "z13-command")
 AUTOSTART = os.path.join(os.path.dirname(CONFIG), "autostart", "z13-command.desktop")

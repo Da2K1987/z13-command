@@ -110,6 +110,7 @@ the window is reduced to fit.
 - `tests/ui_test.py`: clicks through the interface with a fake z13ctl. Safe anywhere.
 - `tests/hardware_test.py`: tests every control on a real Z13, then restores your settings.
   Loads the CPU for about a minute.
+- `tests/tray_test.py`: checks that the app keeps running when it starts before the system tray.
 - `tests/desktop_test.py`: changes brightness, sound, radios and the touchpad for real, then puts
   them back. Wi-Fi and Bluetooth drop for a few seconds.
 - `tests/shots.py OUTDIR`: saves a picture of each page. Changes nothing.

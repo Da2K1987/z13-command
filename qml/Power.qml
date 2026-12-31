@@ -3,7 +3,7 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id: page
-    spacing: 14
+    spacing: 34
     property bool linked: true
     readonly property bool dirty: app.v.ready && (pl1.value !== app.v.custom[0] || pl2.value !== app.v.custom[1] || pl3.value !== app.v.custom[2])
     function load() {

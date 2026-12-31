@@ -13,8 +13,8 @@ AbstractButton {
     onClicked: backend.setMode(mode)
     background: Cut {
         cut: 14
-        fill: m.on ? Qt.alpha(Theme.accent, 0.16) : m.hovered || m.down ? Theme.raised : Theme.panel
-        edge: m.visualFocus ? Theme.text : m.on ? Theme.accent : Theme.line
+        fill: m.on ? Qt.alpha(Theme.accent, 0.16) : m.hovered || m.down ? Theme.raised : "transparent"
+        edge: m.visualFocus ? Theme.text : m.on ? Theme.accent : "transparent"
         edgeWidth: m.on || m.visualFocus ? 2 : 1
     }
     contentItem: Item {

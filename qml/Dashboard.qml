@@ -6,7 +6,7 @@ ColumnLayout {
     readonly property var s: backend.sensors
     readonly property var h: backend.history
     function n(v, d = 0) { return (v ?? 0).toFixed(d) }
-    spacing: 14
+    spacing: 34
 
     component Stat: RowLayout {
         property string k
@@ -40,7 +40,7 @@ ColumnLayout {
 
     Card { title: "Screen and sound"; Levels { wide: !app.tiny } }
     GridLayout {
-        columns: app.narrow ? 1 : 3; rowSpacing: 14; columnSpacing: 14
+        columns: app.narrow ? 1 : 3; rowSpacing: 34; columnSpacing: 44
         Tile {
             title: "CPU"; value: s.cpu ?? 0; unit: "%"; values: page.h.cpu.slice()
             Stat { k: "Top speed"; val: page.n(s.freq, 2) + " GHz" }
@@ -81,7 +81,9 @@ ColumnLayout {
                             model: 2
                             Rectangle {
                                 required property int index
-                                width: (core.width - 3) / 2; height: 64; color: Theme.raised
+                                width: (core.width - 3) / 2; height: 56; color: "transparent"
+                                Rectangle { width: parent.width; height: 1; color: Theme.line }
+                                Rectangle { width: parent.width; height: 1; y: parent.height / 2; color: Theme.line }
                                 Rectangle {
                                     anchors.bottom: parent.bottom; width: parent.width; color: Theme.accent
                                     height: Math.max(2, parent.height * s.cores[core.index + parent.index * core.half] / 100)
@@ -96,7 +98,7 @@ ColumnLayout {
         Label2 { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "Each pair of bars is one core's two threads; the number is its speed in GHz."; color: Theme.muted; font.pixelSize: 13 }
     }
     GridLayout {
-        columns: app.tiny ? 1 : 2; rowSpacing: 14; columnSpacing: 14
+        columns: app.tiny ? 1 : 2; rowSpacing: 34; columnSpacing: 44
         Card {
             title: "Memory"; Layout.preferredWidth: 1; Layout.fillHeight: true
             Stat { k: "System RAM"; val: page.n(s.mem, 1) + " / " + page.n(s.memTotal, 1) + " GB" }

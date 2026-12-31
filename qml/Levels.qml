@@ -34,8 +34,8 @@ ColumnLayout {
                 onClicked: backend.setSwitch(row.modelData.mute, !row.muted)
                 background: Cut {
                     visible: row.modelData.mute !== ""; cut: 8
-                    fill: row.muted ? Qt.alpha(Theme.accent, 0.2) : ico.hovered || ico.down ? Theme.hover : Theme.raised
-                    edge: ico.visualFocus ? Theme.text : row.muted ? Theme.accent : "transparent"
+                    fill: row.muted ? Qt.alpha(Theme.accent, 0.2) : ico.hovered || ico.down ? Theme.raised : "transparent"
+                    edge: ico.visualFocus ? Theme.text : "transparent"
                 }
                 contentItem: Item { Icon { anchors.centerIn: parent; size: 22; name: row.muted ? row.modelData.off : row.modelData.icon; color: row.muted ? Theme.accentBright : Theme.text } }
             }

@@ -4,7 +4,7 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id: page
-    spacing: 14
+    spacing: 34
     property var points: [[30, 1], [53, 9], [57, 12], [60, 17], [65, 27], [70, 35], [76, 45], [88, 80]]
     property string picked: ""
     readonly property string modeName: ({ silent: "Silent", balanced: "Balanced", performance: "Performance", turbo: "Turbo" })[app.v.curveMode] ?? (app.v.low ? "Custom below " + app.v.pl1Min + " W" : "Custom")
@@ -36,16 +36,17 @@ ColumnLayout {
                            : "Drag the points to shape the curve. Both fans follow it. The dashed line is the CPU temperature now."
         }
         GridLayout {
-            columns: app.narrow ? 1 : 2; rowSpacing: 10; columnSpacing: 10
+            Layout.fillWidth: true; columns: app.narrow ? 1 : 2; rowSpacing: 10; columnSpacing: 10
             RowLayout {
             Layout.fillWidth: true
             spacing: 10
             Btn { text: "Apply"; primary: true; enabled: app.v.ready; onClicked: backend.applyCurve(page.points) }
             Btn { text: "Use automatic fans"; enabled: page.active; onClicked: backend.resetCurve() }
+            Item { Layout.fillWidth: true }
             }
             RowLayout {
             spacing: 10
-            Layout.alignment: app.narrow ? Qt.AlignLeft : Qt.AlignRight
+            Layout.fillWidth: false; Layout.alignment: app.narrow ? Qt.AlignLeft : Qt.AlignRight
             Btn {
                 readonly property bool own: (app.v.curves ?? []).some(c => c.own && c.name === page.picked)
                 visible: own; text: "Delete profile"; onClicked: { backend.deleteCurve(page.picked); page.picked = "" }

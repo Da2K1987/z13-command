@@ -1,16 +1,16 @@
 import QtQuick
 import QtQuick.Layouts
 
+// A titled section. Spacing and the heading set it apart, not a box.
 Item {
     property string title
     property string note
     default property alias content: body.data
     Layout.fillWidth: true
-    implicitHeight: col.implicitHeight + 36
-    Cut { anchors.fill: parent }
+    implicitHeight: col.implicitHeight
     ColumnLayout {
         id: col
-        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 18 }
+        anchors { left: parent.left; right: parent.right; top: parent.top }
         spacing: 14
         RowLayout {
             visible: title !== ""
